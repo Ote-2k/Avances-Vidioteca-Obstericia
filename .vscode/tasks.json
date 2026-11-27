@@ -2,10 +2,12 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Migración typecheck",
+			"label": "Frontend: Typecheck",
 			"type": "shell",
 			"command": "npm.cmd",
 			"args": [
+				"--prefix",
+				"Frontend",
 				"run",
 				"typecheck"
 			],
@@ -15,10 +17,12 @@
 			]
 		},
 		{
-			"label": "Migración build",
+			"label": "Frontend: Build",
 			"type": "shell",
 			"command": "npm.cmd",
 			"args": [
+				"--prefix",
+				"Frontend",
 				"run",
 				"build"
 			],
@@ -28,10 +32,12 @@
 			]
 		},
 		{
-			"label": "Migración dev",
+			"label": "Frontend: Dev",
 			"type": "shell",
 			"command": "npm.cmd",
 			"args": [
+				"--prefix",
+				"Frontend",
 				"run",
 				"dev",
 				"--",

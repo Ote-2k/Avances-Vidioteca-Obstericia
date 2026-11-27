@@ -8,30 +8,38 @@ Vite sirve la SPA durante el desarrollo y compila TypeScript/JSX para producció
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `src/main.tsx` + `src/App.tsx` | Entrada SPA, React Router y rutas protegidas por rol. |
-| `src/context/AuthContext.tsx` | Contexto de sesión/perfil y hook personalizado `useAuth`. |
-| `src/pages/AccessPages.tsx` | Inicio de sesión, recuperación de contraseña y registro. |
-| `src/pages/WorkspacePages.tsx` | Vistas de alumno, profesor, curso, recurso y administración. |
-| `src/services/courses.ts` | Consultas y mutaciones tipadas de Firestore. |
-| `src/services/videoFiles.ts` | Conversión FFmpeg y persistencia de videos en IndexedDB. |
-| `src/firebase.ts` | Inicializa y exporta Authentication y Firestore. |
+| `Frontend/src/main.tsx` + `Frontend/src/App.tsx` | Entrada SPA, React Router y rutas protegidas por rol. |
+| `Frontend/src/context/AuthContext.tsx` | Contexto de sesión/perfil y hook personalizado `useAuth`. |
+| `Frontend/src/pages/AccessPages.tsx` | Inicio de sesión, recuperación de contraseña y registro. |
+| `Frontend/src/pages/StudentPage.tsx` | Vista del alumno y asignaturas disponibles. |
+| `Frontend/src/pages/ProfessorPage.tsx` | Administración de asignaturas del profesor. |
+| `Frontend/src/pages/CoursePage.tsx` | Gestión de unidades, matrículas, recursos y comentarios de una asignatura. |
+| `Frontend/src/pages/ResourcePage.tsx` | Reproducción y edición de recursos, materiales y pop-ups. |
+| `Frontend/src/pages/AdminPage.tsx` | Gestión de usuarios y roles. |
+| `Frontend/src/services/courses.ts` | Consultas y mutaciones tipadas de Firestore. |
+| `Frontend/src/services/videoFiles.ts` | Conversión FFmpeg y persistencia de videos en IndexedDB. |
+| `Frontend/src/firebase.ts` | Inicializa y exporta Authentication y Firestore. |
 | `firestore.rules` / `storage.rules` | Autorización aplicada por Firebase en el servidor. |
-| `src/styles.css` | Estilos responsive compartidos por las rutas React. |
+| `Frontend/src/styles.css` | Estilos responsive compartidos por las rutas React. |
 
-`Pruebas A` y `Pruebas B` son prototipos anteriores; las rutas activas son las de la tabla.
+`Frontend/index.html` es la única entrada HTML de la SPA; cada vista de trabajo tiene un archivo en `Frontend/src/pages/`. Los componentes compartidos, el contexto y los servicios viven en sus carpetas respectivas dentro de `src/`. Los recursos visuales y de marca están en `Frontend/res/`, configurada como carpeta pública de Vite: por ejemplo, `res/images/` se sirve desde `/images/`.
+
+La raíz del repositorio conserva la configuración y las reglas de Firebase; la configuración de Vite, TypeScript y npm está junto al código frontend en `Frontend/`.
+
+`Frontend/src/App.tsx` conserva rutas de compatibilidad para URLs `.html` y `/Vista/...` antiguas; estas muestran o redirigen a las vistas React y no requieren archivos HTML separados.
 
 ## Herramientas y APIs
 
 - **React + TypeScript** construyen vistas y componentes con props y modelos tipados.
 - **React Router** controla las rutas y los accesos por rol; `useState`, `useEffect` y `useContext` gestionan estado y sesión.
-- **Vite 5** ofrece el servidor de desarrollo y genera `dist/` con `npm run build`; TypeScript se valida antes de empaquetar.
+- **Vite 5** ofrece el servidor de desarrollo y genera `Frontend/dist/` con `npm --prefix Frontend run build`; TypeScript se valida antes de empaquetar.
 - **Firebase Authentication** autentica correo y contraseña y mantiene la sesión del usuario.
 - **Cloud Firestore** guarda perfiles de rol, asignaturas, unidades, recursos y comentarios.
 - **IndexedDB** conserva documentos adjuntos y videos en el navegador; no requiere Firebase Storage ni facturación.
 - **FFmpeg.wasm** ejecuta FFmpeg dentro de un Web Worker/WebAssembly descargado bajo demanda. El worker es código ejecutado por el navegador, no un proceso backend.
 - **APIs del navegador** usadas directamente: DOM, `URLSearchParams`, IndexedDB, `File`, `URL.createObjectURL`, `<video>` y Canvas para generar miniaturas.
 
-La configuración de cliente de Firebase en `src/firebase.ts` incluye identificadores públicos necesarios para inicializar el SDK web; no contiene una cuenta de servicio ni una clave administrativa. Los permisos reales dependen de las reglas Firebase.
+La configuración de cliente de Firebase en `Frontend/src/firebase.ts` incluye identificadores públicos necesarios para inicializar el SDK web; no contiene una cuenta de servicio ni una clave administrativa. Los permisos reales dependen de las reglas Firebase.
 
 ## Modelo de datos
 
@@ -65,9 +73,9 @@ Los alumnos pueden crear su cuenta desde `/registro`; las reglas solo permiten q
 
 ## Lectura y persistencia
 
-`src/services/courses.ts` carga perfiles, asignaturas y recursos tipados. Las operaciones de creación, edición, comentarios y borrado se mantienen en la capa de servicios para no mezclarlas con el renderizado React.
+`Frontend/src/services/courses.ts` carga perfiles, asignaturas y recursos tipados. Las operaciones de creación, edición, comentarios y borrado se mantienen en la capa de servicios para no mezclarlas con el renderizado React.
 
-Las vistas React actualizan su estado con hooks y persisten operaciones mediante `src/services/courses.ts`. Los comentarios y respuestas se agregan con `arrayUnion` para evitar que dos envíos simultáneos sobrescriban el hilo.
+Las vistas React actualizan su estado con hooks y persisten operaciones mediante `Frontend/src/services/courses.ts`. Los comentarios y respuestas se agregan con `arrayUnion` para evitar que dos envíos simultáneos sobrescriban el hilo.
 
 Las consultas se filtran por `ownerUid` para profesores. Para alumnos, se requiere `published == true` y que el correo autenticado esté en `estudiantesInscritos`; el profesor administra esa lista desde la asignatura. Las reglas Firestore aplican la misma matrícula al leer asignaturas y recursos, incluso al abrir una URL directamente. Los alumnos reciben solo recursos visibles; los borradores tampoco se muestran.
 
@@ -103,20 +111,20 @@ El formulario del recurso acepta archivos PDF, Office, texto, PNG y JPEG de hast
 Requiere Node.js y npm. Desde la raíz del repositorio:
 
 ```powershell
-npm ci
-npm run dev
+npm.cmd ci --prefix Frontend
+npm.cmd --prefix Frontend run dev
 ```
 
-Abre `http://localhost:5173/login` para iniciar sesión o `/registro` para crear una cuenta estudiantil. Las rutas de trabajo son `/alumno`, `/profesor`, `/admin`, `/profesor/asignaturas/:id` y `/profesor/asignaturas/:id/recursos/:resourceId`; requieren el rol correspondiente. Mantén el servidor abierto mientras pruebas. Si `npm ci` reporta que `esbuild.exe` está en uso, detén primero Vite y vuelve a ejecutar la instalación.
+Abre `http://localhost:5173/login` para iniciar sesión o `/registro` para crear una cuenta estudiantil. Las rutas de trabajo son `/alumno`, `/profesor`, `/admin`, `/profesor/asignaturas/:id` y `/profesor/asignaturas/:id/recursos/:resourceId`; requieren el rol correspondiente. Mantén el servidor abierto mientras pruebas. Si `npm.cmd ci` reporta que `esbuild.exe` está en uso, detén primero Vite y vuelve a ejecutar la instalación.
 
 Para generar y revisar una compilación de producción local:
 
 ```powershell
-npm run build
-npm run preview
+npm.cmd --prefix Frontend run build
+npm.cmd --prefix Frontend run preview
 ```
 
-`npm run build` crea `dist/`; `npm run preview` sirve esa compilación para revisión local. `package-lock.json` fija las versiones que instala `npm ci`. `node_modules/` es una carpeta generada y está excluida por `.gitignore`.
+`npm.cmd --prefix Frontend run build` crea `Frontend/dist/`; `npm.cmd --prefix Frontend run preview` sirve esa compilación para revisión local. `Frontend/package-lock.json` fija las versiones que instala `npm ci`. `node_modules/` es una carpeta generada y está excluida por `.gitignore`.
 
 ## Firebase
 

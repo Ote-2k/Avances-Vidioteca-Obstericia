@@ -24,7 +24,7 @@ h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { font-family: Manrope, sans-serif; }
 .center-screen { display: grid; min-height: 100vh; place-items: center; color: var(--muted); }
 .access-layout { display: grid; min-height: 100vh; grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr); background: var(--surface); }
-.access-visual { display: flex; flex-direction: column; justify-content: space-between; min-height: 100vh; padding: 42px; color: white; background: linear-gradient(155deg, rgba(68, 21, 25, .25), rgba(60, 16, 20, .82)), url("/img/OBSTRETICIA.webp") center/cover; }
+.access-visual { display: flex; flex-direction: column; justify-content: space-between; min-height: 100vh; padding: 42px; color: white; background: linear-gradient(155deg, rgba(68, 21, 25, .25), rgba(60, 16, 20, .82)), url("/images/OBSTRETICIA.webp") center/cover; }
 .access-visual img { width: 62px; height: 62px; object-fit: contain; }
 .access-visual p { max-width: 440px; margin: 0; font-size: 1.1rem; line-height: 1.55; }
 .access-panel { display: grid; place-items: center; padding: 48px 30px; }

@@ -1,42 +1,28 @@
+# Node y artefactos del frontend
 node_modules/
-.DS_Store
 dist/
-*.log
-
-# Cache de desarrollo y bundlers
 .vite/
 .cache/
-dist/
 
-# Módulo de dependencias
-node_modules/
-
-# Archivos de entorno y logs
+# Entorno y logs
 .env
 *.log
 
-# entornos virtuales (no vaya a ser)
+# Entornos y artefactos Python
 venv/
 env/
 ENV/
 .venv/
-
-# Archivos compilados y caché de Python (gemini me tuvo que decir como agregar este)
 __pycache__/
 *.py[cod]
 *$py.class
 
-# base de datos local
+# Base de datos local
 *.sqlite3
 
-# config del entorno
-.env
-
-# Archivos generados por el editor de código (con este tambien)
+# Editores y sistema operativo
 .vscode/
 .idea/
 *.swp
-
-# Archivos del sistema operativo
 .DS_Store
 Thumbs.db

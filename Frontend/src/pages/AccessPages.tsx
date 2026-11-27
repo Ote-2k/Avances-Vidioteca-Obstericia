@@ -21,7 +21,7 @@ function AccessLayout({ title, subtitle, children }: React.PropsWithChildren<{ t
 	return (
 		<main className="access-layout">
 			<section className="access-visual">
-				<img src="/LOGO%20INSTITUCIONAL/SVG/UCEN%20LOGO_UCEN_ISO_BLANCO.svg" alt="Universidad Central" />
+				<img src="/branding/logo-institucional/SVG/UCEN%20LOGO_UCEN_ISO_BLANCO.svg" alt="Universidad Central" />
 				<p>Obstetricia y Puericultura<br />Facultad de Medicina y Ciencias de la Salud</p>
 			</section>
 			<section className="access-panel">

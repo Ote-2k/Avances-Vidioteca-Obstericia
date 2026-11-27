@@ -11,11 +11,11 @@ import { useAuth } from "./context/AuthContext";
 import type { UserRole } from "./types";
 import { LoginPage, RegisterPage } from "./pages/AccessPages";
 
-const AdminPage = lazy(() => import("./pages/WorkspacePages").then((module) => ({ default: module.AdminPage })));
-const CoursePage = lazy(() => import("./pages/WorkspacePages").then((module) => ({ default: module.CoursePage })));
-const ProfessorPage = lazy(() => import("./pages/WorkspacePages").then((module) => ({ default: module.ProfessorPage })));
-const ResourcePage = lazy(() => import("./pages/WorkspacePages").then((module) => ({ default: module.ResourcePage })));
-const StudentPage = lazy(() => import("./pages/WorkspacePages").then((module) => ({ default: module.StudentPage })));
+const AdminPage = lazy(() => import("./pages/AdminPage").then((module) => ({ default: module.AdminPage })));
+const CoursePage = lazy(() => import("./pages/CoursePage").then((module) => ({ default: module.CoursePage })));
+const ProfessorPage = lazy(() => import("./pages/ProfessorPage").then((module) => ({ default: module.ProfessorPage })));
+const ResourcePage = lazy(() => import("./pages/ResourcePage").then((module) => ({ default: module.ResourcePage })));
+const StudentPage = lazy(() => import("./pages/StudentPage").then((module) => ({ default: module.StudentPage })));
 
 /**
  * Pantalla temporal mostrada mientras se resuelve la sesión activa.
@@ -70,6 +70,7 @@ export default function App() {
 				<Route path="/registro" element={<RegisterPage />} />
 				<Route path="/registro.html" element={<RegisterPage />} />
 				<Route path="/index.html" element={<LandingRedirect />} />
+				<Route path="/videoteca.html" element={<LandingRedirect />} />
 				<Route path="/alumno" element={<RoleGate roles={["alumno"]}><StudentPage /></RoleGate>} />
 				<Route path="/profesor" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
 				<Route path="/Vista/Profesor/main.html" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
