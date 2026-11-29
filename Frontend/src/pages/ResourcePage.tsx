@@ -1,36 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-<<<<<<< Updated upstream
-import { Link, useParams } from "react-router-dom";
-import { CommentThread } from "../components/CommentThread";
-import { MaterialLink } from "../components/MaterialLink";
-import { WorkspaceLayout } from "../components/WorkspaceLayout";
-import { useAuth } from "../context/AuthContext";
-import { addResourceComment, getResource, getResourceComments, updateResource } from "../services/courses";
-=======
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { CommentThread } from "../components/CommentThread";
 import { MaterialLink, ResourceDescription, isPdfMaterial } from "../components/MaterialLink";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { addResourceComment, deleteResource, getResource, getResourceComments, updateResource } from "../services/courses";
->>>>>>> Stashed changes
 import type { CourseComment, ResourceMaterial, ResourcePopup, ResourceSummary } from "../types";
 
 export function ResourcePage() {
 	const { resourceId } = useParams();
 	const { assignmentId } = useParams();
 	const { profile } = useAuth();
-<<<<<<< Updated upstream
-	const [resource, setResource] = useState<ResourceSummary | null>(null);
-	const [comments, setComments] = useState<CourseComment[]>([]);
-	const [status, setStatus] = useState("Cargando recurso...");
-	const [videoUrl, setVideoUrl] = useState("");
-	const [videoDuration, setVideoDuration] = useState(0);
-	const [commentText, setCommentText] = useState("");
-	const [playbackTime, setPlaybackTime] = useState(0);
-	const [dismissedPopups, setDismissedPopups] = useState<Set<string>>(() => new Set());
-	const videoRef = useRef<HTMLVideoElement | null>(null);
-=======
 	const location = useLocation();
 	const navigate = useNavigate();
 	const [resource, setResource] = useState<ResourceSummary | null>(null);
@@ -70,18 +50,11 @@ export function ResourcePage() {
 	const [dismissedPopups, setDismissedPopups] = useState<Set<string>>(() => new Set());
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
->>>>>>> Stashed changes
 	const isTeacher = profile?.role === "profesor";
 	const load = async () => {
 		if (!assignmentId || !resourceId || !profile) return;
 		const [loaded, loadedComments] = await Promise.all([getResource(assignmentId, resourceId, profile.role), getResourceComments(assignmentId, resourceId)]);
 		setResource(loaded);
-<<<<<<< Updated upstream
-		setComments(loadedComments);
-		setStatus(loaded ? "" : "No se encontró el recurso o no está publicado.");
-	};
-	useEffect(() => { void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar el recurso."); }); }, [assignmentId, resourceId, profile]);
-=======
 		setTitleInput(loaded?.title || "");
 		setDescriptionInput(loaded?.description || "");
 		setIsHiddenInput(Boolean(loaded?.isHidden && !loaded?.isDraft));
@@ -104,41 +77,12 @@ export function ResourcePage() {
 		initialResource.current = null;
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar el recurso."); });
 	}, [assignmentId, resourceId, profile, location.state]);
->>>>>>> Stashed changes
 	useEffect(() => {
 		let objectUrl = "";
 		if (resource?.videoLocalKey) import("../services/videoFiles").then(({ getLocalVideoUrl }) => getLocalVideoUrl(resource.videoLocalKey!)).then((url) => { objectUrl = url; setVideoUrl(url); }).catch(() => setStatus("El video local no está disponible en este navegador."));
 		else setVideoUrl(resource?.videoUrl || "");
 		return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
 	}, [resource?.videoLocalKey, resource?.videoUrl]);
-<<<<<<< Updated upstream
-	async function save(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		if (!resource || !assignmentId || !resourceId) return;
-		const form = new FormData(event.currentTarget);
-		const file = form.get("video");
-		try {
-			let videoLocalKey = resource.videoLocalKey;
-			if (file instanceof File && file.size) {
-				setStatus("Comprimiendo y guardando video en este navegador...");
-				videoLocalKey = `${assignmentId}/${resourceId}`;
-				const { saveTranscodedVideo } = await import("../services/videoFiles");
-				await saveTranscodedVideo(videoLocalKey, file, (progress) => setStatus(`Comprimiendo video: ${progress}%`));
-			}
-			await updateResource(assignmentId, resourceId, {
-				title: String(form.get("title") || "").trim(),
-				description: String(form.get("description") || "").trim(),
-				videoUrl: String(form.get("videoUrl") || "").trim(),
-				...(videoLocalKey ? { videoLocalKey } : {}),
-				trimStart: Math.max(0, Number(form.get("trimStart") || 0)),
-				trimEnd: form.get("trimEnd") ? Number(form.get("trimEnd")) : null,
-				isDraft: false,
-				isHidden: form.get("isHidden") === "on"
-			});
-			setStatus("Recurso guardado.");
-			await load();
-		} catch (error) { console.error(error); setStatus(error instanceof Error ? error.message : "No se pudo guardar el recurso."); }
-=======
 	useEffect(() => {
 		if (!selectedVideoFile) {
 			setSelectedVideoPreviewUrl("");
@@ -318,7 +262,6 @@ export function ResourcePage() {
 			console.error("No se pudieron descartar los cambios del recurso:", error);
 			setStatus(error instanceof Error ? `No se pudieron descartar los cambios: ${error.message}` : "No se pudieron descartar los cambios.");
 		}
->>>>>>> Stashed changes
 	}
 	async function addComment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -340,21 +283,14 @@ export function ResourcePage() {
 		if (!resource || !assignmentId || !resourceId) return;
 		const formElement = event.currentTarget;
 		const form = new FormData(formElement);
-<<<<<<< Updated upstream
-		const file = form.get("file");
-		const url = String(form.get("url") || "").trim();
-=======
 		const file = materialSource === "file" ? form.get("file") : null;
 		const url = materialSource === "url" ? String(form.get("url") || "").trim() : "";
->>>>>>> Stashed changes
 		if (!(file instanceof File && file.size) && !url) {
 			setStatus("Selecciona un archivo o escribe una URL.");
 			return;
 		}
 		let localKey = "";
 		let material: ResourceMaterial = { id: crypto.randomUUID(), title: String(form.get("title") || "").trim(), format: String(form.get("format") || "Enlace"), description: String(form.get("description") || "").trim(), url };
-<<<<<<< Updated upstream
-=======
 		const pdfPageValue = String(form.get("pdfPage") || "").trim();
 		const pdfPage = pdfPageValue ? Number(pdfPageValue) : undefined;
 		if (pdfPage !== undefined && (!Number.isInteger(pdfPage) || pdfPage < 1)) {
@@ -366,7 +302,6 @@ export function ResourcePage() {
 			return;
 		}
 		if (pdfPage) material = { ...material, pdfPage };
->>>>>>> Stashed changes
 		try {
 			if (file instanceof File && file.size) {
 				setStatus("Guardando documento en este navegador...");
@@ -386,11 +321,6 @@ export function ResourcePage() {
 				throw error;
 			}
 			setResource({ ...resource, materials: nextMaterials });
-<<<<<<< Updated upstream
-			setStatus(localKey ? "Documento guardado en este navegador." : "Enlace adjunto guardado.");
-			formElement.reset();
-		} catch (error) { console.error(error); setStatus(error instanceof Error ? error.message : "No se pudo guardar el material."); }
-=======
 			setStatus("");
 			formElement.reset();
 			setMaterialFormOpen(false);
@@ -401,7 +331,6 @@ export function ResourcePage() {
 			console.error("No se pudo guardar el material:", error);
 			setStatus(error instanceof Error ? `No se pudo guardar el documento: ${error.message}` : "No se pudo guardar el documento.");
 		}
->>>>>>> Stashed changes
 	}
 	async function removeMaterial(materialId: string) {
 		if (!resource || !assignmentId || !resourceId) return;
@@ -410,15 +339,6 @@ export function ResourcePage() {
 		try {
 			await updateResource(assignmentId, resourceId, { materials, popups });
 			setResource({ ...resource, materials, popups });
-<<<<<<< Updated upstream
-			const localKey = resource.materials.find((material) => material.id === materialId)?.localKey;
-			if (localKey) {
-				const { deleteLocalMaterial } = await import("../services/materialFiles");
-				await deleteLocalMaterial(localKey).catch((error) => console.warn("El documento se quitó del recurso, pero IndexedDB no pudo borrarlo.", error));
-			}
-		}
-		catch (error) { console.error(error); setStatus("No se pudo eliminar el material."); }
-=======
 			setStatus("Documento eliminado del recurso.");
 		}
 		catch (error) {
@@ -509,7 +429,6 @@ export function ResourcePage() {
 			console.error("No se pudo actualizar el documento:", error);
 			setStatus(error instanceof Error ? `No se pudo actualizar el documento: ${error.message}` : "No se pudo actualizar el documento.");
 		}
->>>>>>> Stashed changes
 	}
 	async function addPopup(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -522,21 +441,13 @@ export function ResourcePage() {
 			title: String(form.get("title") || "").trim(),
 			message: String(form.get("message") || "").trim(),
 			timestamp: Number(form.get("timestamp")),
-<<<<<<< Updated upstream
-			materialId: String(form.get("materialId") || ""),
-=======
 			materialId: String(form.get("materialId") || "") || undefined,
->>>>>>> Stashed changes
 			pauseVideo,
 			dismissAfter: pauseVideo ? null : Math.max(1, Number(form.get("dismissAfter") || 5)),
 			x: 72,
 			y: 58
 		};
-<<<<<<< Updated upstream
-		if (!Number.isFinite(popup.timestamp) || popup.timestamp < 0 || !popup.materialId) return;
-=======
 		if (!Number.isFinite(popup.timestamp) || popup.timestamp < 0) return;
->>>>>>> Stashed changes
 		const popups = [...resource.popups, popup];
 		try { await updateResource(assignmentId, resourceId, { popups }); setResource({ ...resource, popups }); formElement.reset(); }
 		catch (error) { console.error(error); setStatus("No se pudo guardar el pop-up."); }
@@ -551,23 +462,6 @@ export function ResourcePage() {
 		setDismissedPopups((current) => new Set(current).add(popupId));
 		void videoRef.current?.play();
 	}
-<<<<<<< Updated upstream
-	const externalUrl = resource?.videoUrl ? toEmbedUrl(resource.videoUrl) : "";
-	const isEmbed = !!externalUrl && externalUrl !== resource?.videoUrl;
-	const activePopup = resource?.popups.find((popup) => !dismissedPopups.has(popup.id) && playbackTime >= popup.timestamp && (popup.pauseVideo || playbackTime <= popup.timestamp + (popup.dismissAfter || 5)));
-	useEffect(() => { if (activePopup?.pauseVideo) videoRef.current?.pause(); }, [activePopup?.id]);
-	return <WorkspaceLayout title={resource?.title || "Recurso"}>
-		<p className="breadcrumbs"><Link to={`/profesor/asignaturas/${assignmentId}`}>Volver a la asignatura</Link></p>
-		{status && <p className="status" role="status">{status}</p>}
-		{resource && <>
-			{resource.videoLocalKey && videoUrl && <div className="player-shell"><video ref={videoRef} className="resource-player" src={videoUrl} controls poster={resource.thumbnailUrl || undefined} onLoadedMetadata={(event) => { setVideoDuration(event.currentTarget.duration); event.currentTarget.currentTime = resource.trimStart || 0; }} onTimeUpdate={(event) => { setPlaybackTime(event.currentTarget.currentTime); if (resource.trimEnd && event.currentTarget.currentTime >= resource.trimEnd) event.currentTarget.pause(); }} />{activePopup && <aside className="video-popup" style={{ left: `${activePopup.x}%`, top: `${activePopup.y}%` }}><strong>{activePopup.title}</strong><p>{activePopup.message}</p>{activePopup.imageDataUrl && <img src={activePopup.imageDataUrl} alt="" />}{resource.materials.find((material) => material.id === activePopup.materialId)?.url && <a href={resource.materials.find((material) => material.id === activePopup.materialId)?.url} target="_blank" rel="noreferrer">Abrir material</a>}{activePopup.pauseVideo && <button className="button button-primary" onClick={() => dismissPopup(activePopup.id)}>Continuar video</button>}</aside>}</div>}
-			{!resource.videoLocalKey && resource.videoUrl && (isEmbed ? <iframe className="resource-player" src={externalUrl} title={resource.title} allowFullScreen /> : <div className="player-shell"><video ref={videoRef} className="resource-player" src={resource.videoUrl} controls poster={resource.thumbnailUrl || undefined} onLoadedMetadata={(event) => { setVideoDuration(event.currentTarget.duration); event.currentTarget.currentTime = resource.trimStart || 0; }} onTimeUpdate={(event) => { setPlaybackTime(event.currentTarget.currentTime); if (resource.trimEnd && event.currentTarget.currentTime >= resource.trimEnd) event.currentTarget.pause(); }} />{activePopup && <aside className="video-popup" style={{ left: `${activePopup.x}%`, top: `${activePopup.y}%` }}><strong>{activePopup.title}</strong><p>{activePopup.message}</p>{activePopup.imageDataUrl && <img src={activePopup.imageDataUrl} alt="" />}{resource.materials.find((material) => material.id === activePopup.materialId)?.url && <a href={resource.materials.find((material) => material.id === activePopup.materialId)?.url} target="_blank" rel="noreferrer">Abrir material</a>}{activePopup.pauseVideo && <button className="button button-primary" onClick={() => dismissPopup(activePopup.id)}>Continuar video</button>}</aside>}</div>)}
-			{isTeacher ? <form className="resource-edit-form" onSubmit={save}><label>Título<input name="title" defaultValue={resource.title} required /></label><label>Descripción<textarea name="description" defaultValue={resource.description} rows={4} /></label><label>URL de video<input name="videoUrl" type="url" defaultValue={resource.videoUrl} placeholder="https://..." /></label><label>Archivo de video<input name="video" type="file" accept="video/*" /></label><label>Inicio de reproducción (segundos)<input name="trimStart" type="number" min="0" max={videoDuration || undefined} step="0.1" defaultValue={resource.trimStart || 0} /></label><label>Fin de reproducción (segundos)<input name="trimEnd" type="number" min={resource.trimStart || 0} max={videoDuration || undefined} step="0.1" defaultValue={resource.trimEnd ?? ""} /></label><label className="check-label"><input name="isHidden" type="checkbox" defaultChecked={resource.isHidden} /> Ocultar a estudiantes</label><button className="button button-primary">Guardar recurso</button></form> : <p>{resource.description}</p>}
-			{resource.materials.length > 0 && <section className="unit-block"><h2>Material de apoyo</h2>{resource.materials.map((material) => <div className="material-row" key={material.id}><MaterialLink material={material} />{isTeacher && <button className="button button-danger" onClick={() => void removeMaterial(material.id)}>Eliminar</button>}</div>)}</section>}
-			{isTeacher && <form className="material-upload-form" onSubmit={addMaterial}><input name="title" placeholder="Nombre del material" required /><input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" /><input name="url" type="url" placeholder="o pega una URL externa" /><input name="description" placeholder="Descripción (opcional)" /><button className="button button-quiet">Adjuntar documento</button></form>}
-			{isTeacher && resource.materials.length > 0 && !isEmbed && <section className="popup-manager"><h2>Pop-ups temporizados</h2><form className="popup-form" onSubmit={addPopup}><input name="title" placeholder="Título" required /><input name="timestamp" type="number" min="0" step="0.1" placeholder="Segundo del video" defaultValue={Math.floor(playbackTime)} required /><textarea name="message" placeholder="Mensaje" rows={2} required /><select name="materialId" defaultValue={resource.materials[0]?.id}>{resource.materials.map((material) => <option key={material.id} value={material.id}>{material.title}</option>)}</select><label><input name="pauseVideo" type="checkbox" /> Pausar hasta continuar</label><label>Cierre automático (segundos)<input name="dismissAfter" type="number" min="1" max="60" defaultValue="5" /></label><button className="button button-quiet">Agregar pop-up</button></form>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span><button className="button button-danger" onClick={() => void removePopup(popup.id)}>Eliminar</button></article>)}</section>}
-			<section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>
-=======
 	function seekToVideo(seconds: number) {
 		if (videoRef.current) {
 			videoRef.current.currentTime = seconds;
@@ -646,18 +540,14 @@ export function ResourcePage() {
 			{!(isTeacher && editMode) && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
 			{isTeacher && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? "Comprimiendo video..." : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
 			{isTeacher && editMode && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
->>>>>>> Stashed changes
 		</>}
 	</WorkspaceLayout>;
 }
 
-<<<<<<< Updated upstream
-=======
 /**
  * Panel administrativo para gestionar usuarios y roles del sistema.
  */
 
->>>>>>> Stashed changes
 function toEmbedUrl(url: string): string {
 	try {
 		const parsed = new URL(url);
@@ -665,8 +555,4 @@ function toEmbedUrl(url: string): string {
 		if (parsed.hostname === "youtu.be") return `https://www.youtube.com/embed/${parsed.pathname.slice(1)}`;
 	} catch { return url; }
 	return url;
-<<<<<<< Updated upstream
 }
-=======
-}
->>>>>>> Stashed changes

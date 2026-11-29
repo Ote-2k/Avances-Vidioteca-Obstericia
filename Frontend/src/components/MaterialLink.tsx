@@ -2,23 +2,6 @@ import { useEffect, useState } from "react";
 import type { ResourceMaterial } from "../types";
 
 export function MaterialLink({ material }: { material: ResourceMaterial }) {
-<<<<<<< Updated upstream
-	const [href, setHref] = useState(material.url || "");
-	const [missing, setMissing] = useState(false);
-	useEffect(() => {
-		if (!material.localKey) {
-			setHref(material.url || "");
-			setMissing(false);
-			return;
-		}
-		let active = true;
-		let objectUrl = "";
-		import("../services/materialFiles").then(({ getLocalMaterialUrl }) => getLocalMaterialUrl(material.localKey!)).then((url) => {
-			objectUrl = url;
-			if (active) setHref(url);
-			else URL.revokeObjectURL(url);
-		}).catch(() => { if (active) setMissing(true); });
-=======
 	const { href, missing } = useMaterialHref(material);
 	const opensPdf = isPdfMaterial(material);
 	return <a className="material-link" href={withPdfPage(href, material)} target={opensPdf || !material.localKey ? "_blank" : undefined} rel="noreferrer" download={material.localKey && !opensPdf ? material.title : undefined}>
@@ -44,18 +27,11 @@ function useMaterialHref(material: ResourceMaterial) {
 			console.warn("No se pudo abrir el documento local:", error);
 			if (active) setMissing(true);
 		});
->>>>>>> Stashed changes
 		return () => {
 			active = false;
 			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		};
 	}, [material.localKey, material.url]);
-<<<<<<< Updated upstream
-	return <a className="material-link" href={href || undefined} target={material.localKey ? undefined : "_blank"} rel="noreferrer" download={material.localKey ? material.title : undefined}>
-		<strong>{material.title}</strong>
-		<span>{missing ? "Archivo no disponible en este navegador" : `${material.format}${material.description ? ` · ${material.description}` : ""}`}</span>
-	</a>;
-=======
 	return { href, missing };
 }
 
@@ -102,5 +78,4 @@ export function ResourceDescription({ description, materials, onSeek }: { descri
 	}
 	if (lastIndex < description.length) content.push(description.slice(lastIndex));
 	return <p className="course-description">{content}</p>;
->>>>>>> Stashed changes
 }

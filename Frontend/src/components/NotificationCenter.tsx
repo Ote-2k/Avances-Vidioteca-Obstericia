@@ -12,13 +12,10 @@ interface NotificationItem {
 	date: number;
 }
 
-<<<<<<< Updated upstream
-=======
 /**
  * Centro de notificaciones del usuario activo.
  * Sirve para mostrar avisos relativos a asignaturas, comentarios o tareas.
  */
->>>>>>> Stashed changes
 export function NotificationCenter() {
 	const { profile } = useAuth();
 	const [items, setItems] = useState<NotificationItem[]>([]);
@@ -57,11 +54,8 @@ export function NotificationCenter() {
 		</div>}
 	</section>;
 }
-<<<<<<< Updated upstream
-=======
 
 /**
  * Vista principal del estudiante.
  * Muestra todas las asignaturas disponibles para el estudiante.
  */
->>>>>>> Stashed changes

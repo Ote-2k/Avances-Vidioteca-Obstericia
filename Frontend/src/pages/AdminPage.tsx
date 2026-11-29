@@ -1,26 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createUserWithEmailAndPassword, getAuth, signOut } from "firebase/auth";
-<<<<<<< Updated upstream
-import { getApps, initializeApp } from "firebase/app";
-import { collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
-import { WorkspaceLayout } from "../components/WorkspaceLayout";
-import { auth, db } from "../firebase";
-
-interface AdminUser {
-	uid: string;
-	email: string;
-	displayName: string;
-	role: string;
-}
-
-export function AdminPage() {
-	const [users, setUsers] = useState<AdminUser[]>([]);
-	const [status, setStatus] = useState("Cargando usuarios...");
-	const [search, setSearch] = useState("");
-	const [teacherEmail, setTeacherEmail] = useState("");
-	const [teacherName, setTeacherName] = useState("");
-	const [teacherPassword, setTeacherPassword] = useState("");
-=======
 import { collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { getApps, initializeApp } from "firebase/app";
 import { CourseThumbnail } from "../components/CourseThumbnail";
@@ -53,16 +32,10 @@ export function AdminPage() {
 	const [teacherName, setTeacherName] = useState("");
 	const [teacherPassword, setTeacherPassword] = useState("");
 	const teachers = users.filter((user) => user.role === "profesor");
->>>>>>> Stashed changes
 	const filteredUsers = users.filter((user) => `${user.displayName} ${user.email}`.toLowerCase().includes(search.toLowerCase()));
 	const loadUsers = async () => {
 		const snapshot = await getDocs(collection(db, "usuarios"));
 		setUsers(snapshot.docs.map((item) => ({ uid: item.id, email: String(item.data().email || ""), displayName: String(item.data().displayName || item.data().nombre || "Sin nombre"), role: String(item.data().role || "alumno") })));
-<<<<<<< Updated upstream
-		setStatus("");
-	};
-	useEffect(() => { void loadUsers().catch((error: unknown) => { console.error(error); setStatus("No se pudieron cargar usuarios. Revisa las reglas de Firebase."); }); }, []);
-=======
 		setUsersError("");
 		setUsersLoading(false);
 	};
@@ -219,7 +192,6 @@ export function AdminPage() {
 			setAssignmentActionBusyId("");
 		}
 	}
->>>>>>> Stashed changes
 	async function changeRole(uid: string, role: string) {
 		try { await updateDoc(doc(db, "usuarios", uid), { role }); await loadUsers(); setStatus("Rol actualizado."); }
 		catch (error) { console.error(error); setStatus("No se pudo actualizar el rol."); }
@@ -245,11 +217,6 @@ export function AdminPage() {
 	}
 	return <WorkspaceLayout title="Gestión de usuarios">
 		{status && <p className="status" role="status">{status}</p>}
-<<<<<<< Updated upstream
-		<form className="teacher-form" onSubmit={createTeacher}><input type="email" placeholder="Correo docente" value={teacherEmail} onChange={(event) => setTeacherEmail(event.target.value)} required /><input placeholder="Nombre" value={teacherName} onChange={(event) => setTeacherName(event.target.value)} required /><input type="password" minLength={6} placeholder="Contraseña inicial" value={teacherPassword} onChange={(event) => setTeacherPassword(event.target.value)} required /><button className="button button-primary">Crear profesor</button></form>
-		<label className="search-label">Buscar usuario<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-		<div className="management-list">{filteredUsers.map((user) => <article className="management-row" key={user.uid}><span><strong>{user.displayName}</strong><small>{user.email}</small></span><div><select aria-label={`Rol de ${user.email}`} value={user.role} onChange={(event) => void changeRole(user.uid, event.target.value)}><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="admin">Admin</option></select><button className="button button-danger" onClick={() => void removeUser(user.uid)}>Eliminar perfil</button></div></article>)}</div>
-=======
 		{usersError && <p className="status" role="alert">{usersError}</p>}
 		{assignmentsError && <p className="status" role="alert">{assignmentsError}</p>}
 		<section className="assignment-management">
@@ -290,6 +257,5 @@ export function AdminPage() {
 		{usersLoading
 			? <p className="muted" role="status">Cargando usuarios...</p>
 			: <div className="management-list">{filteredUsers.map((user) => <article className="management-row" key={user.uid}><span><strong>{user.displayName}</strong><small>{user.email}</small></span><div><select aria-label={`Rol de ${user.email}`} value={user.role} onChange={(event) => void changeRole(user.uid, event.target.value)}><option value="alumno">Alumno</option><option value="profesor">Profesor</option><option value="admin">Admin</option></select><button className="button button-danger" onClick={() => void removeUser(user.uid)}>Eliminar perfil</button></div></article>)}</div>}
->>>>>>> Stashed changes
 	</WorkspaceLayout>;
 }

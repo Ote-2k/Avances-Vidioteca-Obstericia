@@ -71,6 +71,7 @@ export async function listAssignments(role: UserRole, uid: string, email = ""): 
 			title: String(data.course?.title || "Asignatura sin nombre"),
 			description: String(data.course?.description || ""),
 			coverUrl: String(data.course?.coverUrl || ""),
+			coverLocalKey: typeof data.course?.coverLocalKey === "string" ? data.course.coverLocalKey : undefined,
 			ownerUid: data.ownerUid,
 			published: data.published === true,
 			estudiantesInscritos: Array.isArray(data.estudiantesInscritos) ? data.estudiantesInscritos : undefined
@@ -102,6 +103,7 @@ export async function getCourse(assignmentId: string, role: UserRole, email = ""
 		title: String(saved.course?.title || "Asignatura sin nombre"),
 		description: String(saved.course?.description || ""),
 		coverUrl: String(saved.course?.coverUrl || ""),
+		coverLocalKey: typeof saved.course?.coverLocalKey === "string" ? saved.course.coverLocalKey : undefined,
 		ownerUid: saved.ownerUid,
 		published: saved.published === true,
 		estudiantesInscritos: enrolledEmails,
@@ -114,9 +116,9 @@ export async function getCourse(assignmentId: string, role: UserRole, email = ""
 /**
  * Crea una nueva asignatura con estructura base para unidades y comentarios.
  */
-export async function createAssignment(title: string, uid: string): Promise<string> {
+export async function createAssignment(title: string, uid: string, coverLocalKey = ""): Promise<string> {
 	const created = await addDoc(assignments, {
-		course: { title, description: "", coverUrl: "", units: [{ id: "unidad-principal", name: "Unidad principal" }] },
+		course: { title, description: "", coverUrl: "", coverLocalKey, units: [{ id: "unidad-principal", name: "Unidad principal" }] },
 		comments: { course: [] },
 		ownerUid: uid,
 		published: true,
@@ -130,6 +132,14 @@ export async function createAssignment(title: string, uid: string): Promise<stri
  */
 export async function renameAssignment(id: string, title: string): Promise<void> {
 	await updateDoc(doc(db, "asignaturas", id), { "course.title": title, updatedAt: serverTimestamp() });
+}
+
+export async function updateAssignmentDetails(id: string, title: string, coverLocalKey?: string): Promise<void> {
+	await updateDoc(doc(db, "asignaturas", id), {
+		"course.title": title,
+		...(coverLocalKey ? { "course.coverLocalKey": coverLocalKey } : {}),
+		updatedAt: serverTimestamp()
+	});
 }
 
 /**
