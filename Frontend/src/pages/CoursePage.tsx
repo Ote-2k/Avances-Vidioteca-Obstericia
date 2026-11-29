@@ -103,8 +103,3 @@ export function CoursePage() {
 		</>}
 	</WorkspaceLayout>;
 }
-
-/**
- * Página de detalle de un recurso educativo.
- * Gestiona reproducción, material adjunto, pop-ups y comentarios del recurso activo.
- */

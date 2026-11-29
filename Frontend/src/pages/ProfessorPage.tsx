@@ -26,8 +26,3 @@ export function ProfessorPage() {
 			</Link>)}</div>
 	</WorkspaceLayout>;
 }
-
-/**
- * Página de detalle de una asignatura.
- * Contiene la administración de unidades, alumnos, recursos, comentarios y edición del curso.
- */

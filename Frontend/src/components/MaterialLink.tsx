@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ResourceMaterial } from "../types";
 
+/**
+ * Enlace de material de apoyo que soporta archivos locales y URLs externas.
+ */
 export function MaterialLink({ material }: { material: ResourceMaterial }) {
 	const { href, missing } = useMaterialHref(material);
 	const opensPdf = isPdfMaterial(material);

@@ -46,7 +46,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			const data = snapshot.data();
 			if (snapshot.exists() && data && roles.has(data.role)) {
 				setUser(currentUser);
-				setProfile({ uid: currentUser.uid, email: currentUser.email || "", displayName: data.displayName || data.nombre || currentUser.displayName || "Usuario", role: data.role });
 				setProfile({ uid: currentUser.uid, email: currentUser.email || "", displayName: data.displayName || data.nombre || currentUser.displayName || currentUser.email?.split("@")[0] || "Participante", role: data.role });
 				setError("");
 			} else {

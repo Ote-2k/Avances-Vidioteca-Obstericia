@@ -7,8 +7,3 @@ export function CourseThumbnail({ course, className }: { course: CourseSummary; 
 		? <img className={className} src={coverUrl} alt="" />
 		: <div className="course-card-placeholder" role="img" aria-label="Asignatura sin miniatura"><span>Videoteca UCEN</span></div>;
 }
-
-/**
- * Vista principal del profesor.
- * Muestra las asignaturas asignadas y permite abrirlas.
- */

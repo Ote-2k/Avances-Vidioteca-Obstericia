@@ -32,7 +32,7 @@ export function useCourseCoverUrl(localKey?: string, fallbackUrl?: string) {
 export function WorkspaceLayout({ title, children, bannerUrl, bannerLocalKey, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; bannerUrl?: string; bannerLocalKey?: string; backHref?: string; backLabel?: string }>) {
 	const { profile, logout } = useAuth();
 	const resolvedBannerUrl = useCourseCoverUrl(bannerLocalKey, bannerUrl);
-	const showIdentity = profile?.role !== "profesor" && profile?.role !== "alumno" && profile?.role !== "admin";
+	const showIdentity = Boolean(profile);
 	return (
 		<div className="workspace">
 			<header className="app-header">
@@ -51,7 +51,3 @@ export function WorkspaceLayout({ title, children, bannerUrl, bannerLocalKey, ba
 		</div>
 	);
 }
-
-/**
- * Enlace de material de apoyo que soporta archivos locales y URLs externas.
- */

@@ -54,8 +54,3 @@ export function NotificationCenter() {
 		</div>}
 	</section>;
 }
-
-/**
- * Vista principal del estudiante.
- * Muestra todas las asignaturas disponibles para el estudiante.
- */

@@ -100,6 +100,7 @@ export function ResourcePage() {
 	}, [descriptionInput, activeVideoEditor]);
 	async function save() {
 		if (!resource || !assignmentId || !resourceId || saveBusy) return;
+		const originalMaterials = initialResource.current?.materials || [];
 		setSaveBusy(true);
 		setSaveStage("saving");
 		let newlySavedVideoKey: string | null = null;
@@ -178,10 +179,9 @@ export function ResourcePage() {
 				const { deleteLocalVideo } = await import("../services/videoFiles");
 				await deleteLocalVideo(resource.videoLocalKey).catch((error: unknown) => console.warn("El video se reemplazó, pero no se pudo eliminar la versión local anterior.", error));
 			}
-			const originalMaterialIds = new Set((initialResource.current?.materials || []).map((material) => material.id));
-			for (const material of resource.materials) {
-				if (!originalMaterialIds.has(material.id) || !material.localKey) continue;
-				if (updatedResource.materials.some((savedMaterial) => savedMaterial.id === material.id)) continue;
+			const retainedLocalKeys = new Set(updatedResource.materials.map((material) => material.localKey).filter((key): key is string => Boolean(key)));
+			for (const material of originalMaterials) {
+				if (!material.localKey || retainedLocalKeys.has(material.localKey)) continue;
 				const { deleteLocalMaterial } = await import("../services/materialFiles");
 				await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("El recurso se guardó, pero no se pudo eliminar un documento local retirado.", error));
 			}
@@ -244,17 +244,15 @@ export function ResourcePage() {
 					await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("No se pudo eliminar un documento del borrador cancelado.", error));
 				}
 			} else if (original) {
-				const originalMaterialIds = new Set(original.materials.map((material) => material.id));
-				const addedMaterials = resource.materials.filter((material) => !originalMaterialIds.has(material.id));
+				const originalLocalKeys = new Set(original.materials.map((material) => material.localKey).filter((key): key is string => Boolean(key)));
+				const discardedLocalKeys = new Set(resource.materials.map((material) => material.localKey).filter((key): key is string => typeof key === "string" && key.length > 0 && !originalLocalKeys.has(key)));
 				await updateResource(assignmentId, resourceId, {
 					materials: original.materials,
 					popups: original.popups
 				});
-				for (const material of addedMaterials) {
-					if (material.localKey) {
-						const { deleteLocalMaterial } = await import("../services/materialFiles");
-						await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("No se pudo eliminar un adjunto local descartado.", error));
-					}
+				for (const localKey of discardedLocalKeys) {
+					const { deleteLocalMaterial } = await import("../services/materialFiles");
+					await deleteLocalMaterial(localKey).catch((error: unknown) => console.warn("No se pudo eliminar un adjunto local descartado.", error));
 				}
 			}
 			navigate(`/profesor/asignaturas/${assignmentId}`);
@@ -316,7 +314,7 @@ export function ResourcePage() {
 			} catch (error) {
 				if (localKey) {
 					const { deleteLocalMaterial } = await import("../services/materialFiles");
-					await deleteLocalMaterial(localKey).catch(() => {});
+					await deleteLocalMaterial(localKey).catch((cleanupError: unknown) => console.warn("No se pudo limpiar el documento local tras un error al guardar.", cleanupError));
 				}
 				throw error;
 			}
@@ -421,10 +419,6 @@ export function ResourcePage() {
 			setResource({ ...resource, materials });
 			setStatus("");
 			setEditingMaterialId("");
-			if (original.localKey && original.localKey !== nextMaterial.localKey) {
-				const { deleteLocalMaterial } = await import("../services/materialFiles");
-				await deleteLocalMaterial(original.localKey).catch((error: unknown) => console.warn("El documento se actualizó, pero no se pudo eliminar el archivo local anterior.", error));
-			}
 		} catch (error) {
 			console.error("No se pudo actualizar el documento:", error);
 			setStatus(error instanceof Error ? `No se pudo actualizar el documento: ${error.message}` : "No se pudo actualizar el documento.");
@@ -543,10 +537,6 @@ export function ResourcePage() {
 		</>}
 	</WorkspaceLayout>;
 }
-
-/**
- * Panel administrativo para gestionar usuarios y roles del sistema.
- */
 
 function toEmbedUrl(url: string): string {
 	try {
