@@ -7,9 +7,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function studentEmailAllowed(email) {
+      return email is string
+        && email.lower().matches('^[^@]+@(ucen\\.cl|alumnos\\.ucentral\\.cl|ucentral\\.cl)$');
+    }
+
     function roleIs(role) {
       return signedIn()
-        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.role == role;
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.role == role
+        && (role != 'alumno' || studentEmailAllowed(request.auth.token.email));
     }
 
     function teacherOwns(assignmentId) {
@@ -61,6 +67,7 @@ service cloud.firestore {
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['nombre', 'displayName', 'email', 'role', 'createdAt'])
           && request.resource.data.role == 'alumno'
+          && studentEmailAllowed(request.auth.token.email)
           && request.resource.data.email == request.auth.token.email);
       allow update, delete: if roleIs('admin');
 

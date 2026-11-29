@@ -11,6 +11,7 @@ import { doc, setDoc } from "firebase/firestore";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
+import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
 import universityLogoWhite from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO_BLANCO.svg";
 
 /**
@@ -42,7 +43,7 @@ function AccessLayout({ title, subtitle, children }: React.PropsWithChildren<{ t
  * Valida credenciales, revalida el perfil y redirige al rol correspondiente.
  */
 export function LoginPage() {
-	const { user, profile, loading, refreshProfile } = useAuth();
+	const { user, profile, loading, error: authError, refreshProfile } = useAuth();
 	const navigate = useNavigate();
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -79,7 +80,7 @@ export function LoginPage() {
 				<label>Contraseña<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
 				<button className="text-button" type="button" onClick={() => void resetPassword()}>Olvidé mi contraseña</button>
 				<button className="button button-primary" disabled={busy}>{busy ? "Ingresando..." : "Acceder"}</button>
-				<p className="status" role="status">{status}</p>
+				<p className="status" role="status">{status || authError}</p>
 				<p className="form-footnote">¿Eres estudiante? <Link to="/registro">Crea tu cuenta</Link></p>
 			</form>
 		</AccessLayout>
@@ -102,6 +103,11 @@ export function RegisterPage() {
 
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		const normalizedEmail = email.trim().toLowerCase();
+		if (!isAllowedStudentEmail(normalizedEmail)) {
+			setStatus(STUDENT_EMAIL_DOMAIN_ERROR);
+			return;
+		}
 		if (password !== confirmation) {
 			setStatus("Las contraseñas no coinciden.");
 			return;
@@ -109,7 +115,7 @@ export function RegisterPage() {
 		setBusy(true);
 		setStatus("Creando cuenta...");
 		try {
-			const credential = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+			const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
 			await updateProfile(credential.user, { displayName: name.trim() });
 			await setDoc(doc(db, "usuarios", credential.user.uid), {
 				nombre: name.trim(),
