@@ -2,18 +2,23 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { CommentThread } from "../components/CommentThread";
 import { MaterialLink, ResourceDescription, isPdfMaterial } from "../components/MaterialLink";
+import { FavoriteButton, useStudentNavigation } from "../components/StudentNavigation";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
-import { addResourceComment, deleteResource, getResource, getResourceComments, updateResource } from "../services/courses";
+import { addResourceComment, deleteResource, getAssignmentTitle, getResource, getResourceComments, updateResource } from "../services/courses";
+import { resourceNavigationItem } from "../services/studentNavigation";
 import type { CourseComment, ResourceMaterial, ResourcePopup, ResourceSummary } from "../types";
 
 export function ResourcePage() {
 	const { resourceId } = useParams();
 	const { assignmentId } = useParams();
 	const { profile } = useAuth();
+	const navigation = useStudentNavigation();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const [resource, setResource] = useState<ResourceSummary | null>(null);
+	const [assignmentTitle, setAssignmentTitle] = useState("");
+	const recordedVisit = useRef("");
 	const initialResource = useRef<ResourceSummary | null>(null);
 	const [comments, setComments] = useState<CourseComment[]>([]);
 	const [status, setStatus] = useState("Cargando recurso...");
@@ -51,10 +56,16 @@ export function ResourcePage() {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
 	const isTeacher = profile?.role === "profesor";
+	const isStudent = profile?.role === "alumno";
 	const load = async () => {
 		if (!assignmentId || !resourceId || !profile) return;
-		const [loaded, loadedComments] = await Promise.all([getResource(assignmentId, resourceId, profile.role), getResourceComments(assignmentId, resourceId)]);
+		const [loaded, loadedComments, loadedAssignmentTitle] = await Promise.all([
+			getResource(assignmentId, resourceId, profile.role),
+			getResourceComments(assignmentId, resourceId),
+			getAssignmentTitle(assignmentId, profile.role, profile.email)
+		]);
 		setResource(loaded);
+		setAssignmentTitle(loadedAssignmentTitle || "Asignatura");
 		setTitleInput(loaded?.title || "");
 		setDescriptionInput(loaded?.description || "");
 		setIsHiddenInput(Boolean(loaded?.isHidden && !loaded?.isDraft));
@@ -77,6 +88,12 @@ export function ResourcePage() {
 		initialResource.current = null;
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar el recurso."); });
 	}, [assignmentId, resourceId, profile, location.state]);
+	useEffect(() => {
+		if (!isStudent || !assignmentId || !resourceId || !resource || resource.id !== resourceId) return;
+		if (recordedVisit.current === location.key) return;
+		recordedVisit.current = location.key;
+		void navigation?.recordVisit(resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title));
+	}, [assignmentId, assignmentTitle, isStudent, location.key, navigation?.recordVisit, resource]);
 	useEffect(() => {
 		let objectUrl = "";
 		if (resource?.videoLocalKey) import("../services/videoFiles").then(({ getLocalVideoUrl }) => getLocalVideoUrl(resource.videoLocalKey!)).then((url) => { objectUrl = url; setVideoUrl(url); }).catch(() => setStatus("El video local no está disponible en este navegador."));
@@ -482,6 +499,7 @@ export function ResourcePage() {
 		: resource?.title || (resource?.isDraft ? "Nuevo recurso" : "Recurso")} backHref={!editMode ? `/profesor/asignaturas/${assignmentId}` : undefined} backLabel={!editMode ? "← Asignatura" : undefined}>
 		{status && <p className="status" role="status">{status}</p>}
 		{resource && <>
+			{isStudent && assignmentId && <div className="course-mode-actions"><FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} /></div>}
 			{saveSuccess && !editMode && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => { setSaveSuccess(false); setEditMode(true); }}>Editar recurso</button></div>}
 			{isTeacher && !editMode && !saveSuccess && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button></div>}
 			{isTeacher && editMode ? <section className="resource-editor">

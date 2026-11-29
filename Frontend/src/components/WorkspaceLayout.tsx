@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getCourseCoverUrl } from "../services/courseCovers";
+import { StudentNavigationPanel, useStudentNavigation } from "./StudentNavigation";
 import universityLogo from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO.svg";
 
 export function useCourseCoverUrl(localKey?: string, fallbackUrl?: string) {
@@ -31,23 +32,40 @@ export function useCourseCoverUrl(localKey?: string, fallbackUrl?: string) {
  */
 export function WorkspaceLayout({ title, children, bannerUrl, bannerLocalKey, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; bannerUrl?: string; bannerLocalKey?: string; backHref?: string; backLabel?: string }>) {
 	const { profile, logout } = useAuth();
+	const navigation = useStudentNavigation();
 	const resolvedBannerUrl = useCourseCoverUrl(bannerLocalKey, bannerUrl);
 	const showIdentity = Boolean(profile);
+	const showStudentNavigation = profile?.role === "alumno" && Boolean(profile.uid);
+	const panelOpen = navigation?.panelOpen ?? false;
+	const workspaceBody = <div className={`workspace-body${showStudentNavigation ? ` has-student-navigation${panelOpen ? "" : " navigation-collapsed"}` : ""}`}>
+		{showStudentNavigation && <StudentNavigationPanel collapsed={!panelOpen} />}
+		<main className="workspace-main">
+			<p className="eyebrow">{profile?.role}</p>
+			{resolvedBannerUrl && <img className="workspace-banner" src={resolvedBannerUrl} alt={`Banner de ${title}`} />}
+			<h1>{title}</h1>
+			{children}
+		</main>
+	</div>;
 	return (
 		<div className="workspace">
-			<header className="app-header">
-				<Link className="brand" to="/" aria-label="Videoteca de Obstetricia y Puericultura">
-					<img src={universityLogo} alt="" />
-					<span className="brand-divider" aria-hidden="true" />
-					<span className="brand-name"><strong>Videoteca</strong><small>Obstetricia y Puericultura</small></span>
-				</Link>
+			<header className={`app-header${showStudentNavigation ? " has-student-navigation" : ""}`}>
+				<div className="header-brand-group">
+					{showStudentNavigation && <button className={`workspace-nav-toggle${panelOpen ? " is-active" : ""}`} type="button" aria-label={panelOpen ? "Ocultar panel rápido" : "Mostrar panel rápido"} aria-expanded={panelOpen} title={panelOpen ? "Ocultar panel" : "Mostrar panel"} onClick={() => navigation?.togglePanel()}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M13 8h5M13 12h5M13 16h5" /></svg>
+					</button>}
+					<Link className="brand" to="/" aria-label="Videoteca de Obstetricia y Puericultura">
+						<img src={universityLogo} alt="" />
+						<span className="brand-divider" aria-hidden="true" />
+						<span className="brand-name"><strong>Videoteca</strong><small>Obstetricia y Puericultura</small></span>
+					</Link>
+				</div>
 				{backHref && backLabel && <Link className="workspace-back button button-quiet" to={backHref}>{backLabel}</Link>}
 				<div className="header-actions">
-					{showIdentity && <span className="identity">{profile?.displayName} · {profile?.role}</span>}
+					{showIdentity && <span className="identity">{profile?.displayName}</span>}
 					<button className="button button-quiet" onClick={() => void logout()}>Cerrar sesión</button>
 				</div>
 			</header>
-			<main className="workspace-main"><p className="eyebrow">{profile?.role}</p>{resolvedBannerUrl && <img className="workspace-banner" src={resolvedBannerUrl} alt={`Banner de ${title}`} />}<h1>{title}</h1>{children}</main>
+			{workspaceBody}
 		</div>
 	);
 }

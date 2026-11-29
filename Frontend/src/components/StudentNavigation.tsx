@@ -1,0 +1,144 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { Link } from "react-router-dom";
+import { NotificationCenter } from "./NotificationCenter";
+import {
+	loadStudentNavigation,
+	recordStudentVisit,
+	removeStudentFavorite,
+	saveStudentFavorite,
+	type StudentNavigationItem
+} from "../services/studentNavigation";
+
+interface StudentNavigationContextValue {
+	favorites: StudentNavigationItem[];
+	history: StudentNavigationItem[];
+	loading: boolean;
+	error: string;
+	panelOpen: boolean;
+	togglePanel: () => void;
+	toggleFavorite: (item: StudentNavigationItem) => Promise<void>;
+	recordVisit: (item: StudentNavigationItem) => Promise<void>;
+}
+
+const StudentNavigationContext = createContext<StudentNavigationContextValue | null>(null);
+
+export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{ uid: string }>) {
+	const [favorites, setFavorites] = useState<StudentNavigationItem[]>([]);
+	const [history, setHistory] = useState<StudentNavigationItem[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState("");
+	const [panelOpen, setPanelOpen] = useState(false);
+
+	useEffect(() => {
+		let active = true;
+		setLoading(true);
+		setError("");
+		void loadStudentNavigation(uid).then((navigation) => {
+			if (!active) return;
+			setFavorites(navigation.favorites);
+			setHistory(navigation.history);
+		}).catch((loadError: unknown) => {
+			console.error("No se pudieron cargar favoritos e historial:", loadError);
+		}).finally(() => {
+			if (active) setLoading(false);
+		});
+		return () => { active = false; };
+	}, [uid]);
+
+	const toggleFavorite = useCallback(async (item: StudentNavigationItem) => {
+		setError("");
+		try {
+			if (favorites.some((favorite) => favorite.key === item.key)) {
+				await removeStudentFavorite(uid, item.key);
+				setFavorites((current) => current.filter((favorite) => favorite.key !== item.key));
+			} else {
+				await saveStudentFavorite(uid, item);
+				setFavorites((current) => [item, ...current.filter((favorite) => favorite.key !== item.key)]);
+			}
+		} catch (saveError) {
+			console.error("No se pudo actualizar el favorito:", saveError);
+			setError("No se pudo actualizar el favorito. Inténtalo de nuevo.");
+		}
+	}, [favorites, uid]);
+
+	const recordVisit = useCallback(async (item: StudentNavigationItem) => {
+		setError("");
+		try {
+			const updatedHistory = await recordStudentVisit(uid, item);
+			setHistory(updatedHistory);
+		} catch (historyError) {
+			console.error("No se pudo guardar la visita en el historial:", historyError);
+			setError("No se pudo actualizar el historial.");
+		}
+	}, [uid]);
+
+	const togglePanel = useCallback(() => setPanelOpen((open) => !open), []);
+
+	const value = useMemo(() => ({
+		favorites,
+		history,
+		loading,
+		error,
+		panelOpen,
+		togglePanel,
+		toggleFavorite,
+		recordVisit
+	}), [favorites, history, loading, error, panelOpen, togglePanel, toggleFavorite, recordVisit]);
+
+	return <StudentNavigationContext.Provider value={value}>{children}</StudentNavigationContext.Provider>;
+}
+
+export function useStudentNavigation() {
+	return useContext(StudentNavigationContext);
+}
+
+export function FavoriteButton({ item }: { item: StudentNavigationItem }) {
+	const navigation = useStudentNavigation();
+	if (!navigation) return null;
+	const isFavorite = navigation.favorites.some((favorite) => favorite.key === item.key);
+	return <button
+		className="button button-quiet favorite-toggle"
+		type="button"
+		aria-pressed={isFavorite}
+		onClick={() => void navigation.toggleFavorite(item)}
+	>{isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}</button>;
+}
+
+export function StudentNavigationPanel({ collapsed = false }: { collapsed?: boolean }) {
+	const navigation = useStudentNavigation();
+	const [section, setSection] = useState<"history" | "favorites" | "notifications" | null>(null);
+	const [unreadCount, setUnreadCount] = useState(0);
+	if (!navigation) return null;
+
+	const items = section === "favorites" ? navigation.favorites : navigation.history;
+	const sectionTitle = section === "history" ? "Historial" : section === "favorites" ? "Favoritos" : "Notificaciones";
+	return <aside className={`student-navigation${collapsed ? " is-collapsed" : ""}`} aria-label="Navegación personal" aria-hidden={collapsed}>
+		{section === null
+			? <>
+				<h2>Panel rápido</h2>
+				<nav className="student-navigation-menu" aria-label="Opciones del panel rápido">
+					<button type="button" onClick={() => setSection("history")}><span>Historial</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
+					<button type="button" onClick={() => setSection("favorites")}><span>Favoritos</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
+					<button type="button" onClick={() => setSection("notifications")}><span>Notificaciones{unreadCount > 0 ? ` (${unreadCount})` : ""}</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
+				</nav>
+			</>
+			: <>
+				<header className="student-navigation-section-header">
+					<button className="student-navigation-back" type="button" onClick={() => setSection(null)}><span aria-hidden="true">‹</span> Panel rápido</button>
+					<h2>{sectionTitle}</h2>
+				</header>
+				{navigation.error && section !== "notifications" && <p className="status" role="alert">{navigation.error}</p>}
+				{section !== "notifications" && (navigation.loading
+					? <p className="muted" role="status">Cargando...</p>
+					: items.length
+						? <nav className="student-navigation-list" aria-label={section === "favorites" ? "Favoritos guardados" : "Últimas entradas"}>
+							{items.map((item) => <Link className="student-navigation-item" key={item.key} to={item.href}>
+								<strong>{item.title}</strong>
+								<span>{item.type}{item.assignmentTitle && item.type !== "asignatura" ? ` · ${item.assignmentTitle}` : ""}</span>
+							</Link>)}
+						</nav>
+						: <p className="muted">{section === "favorites" ? "Todavía no tienes favoritos." : "Todavía no hay entradas recientes."}</p>)}
+			</>}
+		<NotificationCenter active={section === "notifications"} onUnreadCountChange={setUnreadCount} />
+	</aside>;
+}

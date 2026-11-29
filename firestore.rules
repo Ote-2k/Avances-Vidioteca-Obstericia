@@ -17,6 +17,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data.ownerUid == request.auth.uid;
     }
 
+    function ownsStudentNavigation(userId) {
+      return signedIn() && request.auth.uid == userId && roleIs('alumno');
+    }
+
     function studentCanRead(assignmentId) {
       let assignment = get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data;
       return roleIs('alumno')
@@ -59,6 +63,27 @@ service cloud.firestore {
           && request.resource.data.role == 'alumno'
           && request.resource.data.email == request.auth.token.email);
       allow update, delete: if roleIs('admin');
+
+      match /favoritos/{favoriteId} {
+        allow get, list: if ownsStudentNavigation(userId);
+        allow create, update: if ownsStudentNavigation(userId)
+          && request.resource.data.keys().hasOnly([
+            'key', 'type', 'assignmentId', 'targetId', 'assignmentTitle',
+            'title', 'href', 'savedAt'
+          ])
+          && request.resource.data.key == favoriteId
+          && request.resource.data.type in ['asignatura', 'unidad', 'recurso'];
+        allow delete: if ownsStudentNavigation(userId);
+      }
+
+      match /navegacion/{navigationId} {
+        allow get: if ownsStudentNavigation(userId) && navigationId == 'historial';
+        allow create, update: if ownsStudentNavigation(userId)
+          && navigationId == 'historial'
+          && request.resource.data.keys().hasOnly(['entries'])
+          && request.resource.data.entries is list
+          && request.resource.data.entries.size() <= 10;
+      }
     }
 
     match /asignaturas/{assignmentId} {

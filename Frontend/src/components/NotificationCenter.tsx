@@ -12,14 +12,18 @@ interface NotificationItem {
 	date: number;
 }
 
+interface NotificationCenterProps {
+	active: boolean;
+	onUnreadCountChange: (count: number) => void;
+}
+
 /**
  * Centro de notificaciones del usuario activo.
  * Sirve para mostrar avisos relativos a asignaturas, comentarios o tareas.
  */
-export function NotificationCenter() {
+export function NotificationCenter({ active, onUnreadCountChange }: NotificationCenterProps) {
 	const { profile } = useAuth();
 	const [items, setItems] = useState<NotificationItem[]>([]);
-	const [open, setOpen] = useState(false);
 	const [status, setStatus] = useState("");
 	useEffect(() => {
 		if (!profile) return;
@@ -33,6 +37,9 @@ export function NotificationCenter() {
 		}, (error) => { console.error(error); setStatus("No se pudieron cargar las notificaciones."); });
 	}, [profile?.uid]);
 	const unread = items.filter((item) => !item.read);
+	useEffect(() => {
+		onUnreadCountChange(unread.length);
+	}, [onUnreadCountChange, unread.length]);
 	async function markRead(item: NotificationItem) {
 		if (item.read) return;
 		try { await updateDoc(doc(db, "notificaciones", item.id), { leido: true }); }
@@ -46,11 +53,16 @@ export function NotificationCenter() {
 			await batch.commit();
 		} catch (error) { console.error(error); setStatus("No se pudieron marcar todas como leídas."); }
 	}
-	return <section className="notification-center">
-		<button className="button button-quiet" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Notificaciones{unread.length > 0 ? ` (${unread.length})` : ""}</button>
-		{open && <div className="notification-panel"><header><strong>Notificaciones</strong><button className="text-button" type="button" onClick={() => void markAllRead()} disabled={!unread.length}>Marcar leídas</button></header>
-			{status && <p className="status">{status}</p>}
-			{items.length === 0 ? <p className="muted">No tienes notificaciones.</p> : items.map((item) => <a className={`notification-item${item.read ? "" : " is-unread"}`} href={item.link} key={item.id} onClick={() => void markRead(item)}><strong>{item.title}</strong><span>{item.message}</span></a>)}
-		</div>}
+	if (!active) return null;
+	return <section className="notification-list" aria-label="Notificaciones">
+		<div className="notification-list-actions"><button className="text-button" type="button" onClick={() => void markAllRead()} disabled={!unread.length}>Marcar leídas</button></div>
+		{status && <p className="status" role="alert">{status}</p>}
+		{items.length === 0
+			? <p className="muted">No tienes notificaciones.</p>
+			: <nav aria-label="Lista de notificaciones">
+				{items.map((item) => <a className={`student-navigation-item notification-item${item.read ? "" : " is-unread"}`} href={item.link} key={item.id} onClick={() => void markRead(item)}>
+					<strong>{item.title}</strong><span>{item.message}</span>
+				</a>)}
+			</nav>}
 	</section>;
 }

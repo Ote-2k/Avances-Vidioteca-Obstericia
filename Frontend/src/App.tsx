@@ -8,6 +8,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
+import { StudentNavigationProvider } from "./components/StudentNavigation";
 import type { UserRole } from "./types";
 import { LoginPage, RegisterPage } from "./pages/AccessPages";
 
@@ -61,7 +62,8 @@ function LegacyResourceRedirect() {
 }
 
 export default function App() {
-	return (
+	const { profile } = useAuth();
+	const routes = (
 		<Suspense fallback={<LoadingScreen />}>
 			<Routes>
 				<Route path="/" element={<LandingRedirect />} />
@@ -84,4 +86,7 @@ export default function App() {
 			</Routes>
 		</Suspense>
 	);
+	return profile?.role === "alumno"
+		? <StudentNavigationProvider uid={profile.uid}>{routes}</StudentNavigationProvider>
+		: routes;
 }

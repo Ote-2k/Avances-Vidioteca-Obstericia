@@ -113,6 +113,15 @@ export async function getCourse(assignmentId: string, role: UserRole, email = ""
 	};
 }
 
+export async function getAssignmentTitle(assignmentId: string, role: UserRole, email = ""): Promise<string | null> {
+	const snapshot = await getDoc(doc(db, "asignaturas", assignmentId));
+	if (!snapshot.exists()) return null;
+	const saved = snapshot.data();
+	const enrolledEmails = Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : [];
+	if (role === "alumno" && (saved.published !== true || !enrolledEmails.some((studentEmail) => studentEmail.toLowerCase() === email.trim().toLowerCase()))) return null;
+	return String(saved.course?.title || "Asignatura sin nombre");
+}
+
 /**
  * Crea una nueva asignatura con estructura base para unidades y comentarios.
  */
