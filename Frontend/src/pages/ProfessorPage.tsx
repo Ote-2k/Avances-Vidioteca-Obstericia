@@ -1,17 +1,31 @@
+<<<<<<< Updated upstream
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { createAssignment, deleteAssignment, listAssignments, renameAssignment } from "../services/courses";
+=======
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { CourseThumbnail } from "../components/CourseThumbnail";
+import { WorkspaceLayout } from "../components/WorkspaceLayout";
+import { useAuth } from "../context/AuthContext";
+import { listAssignments } from "../services/courses";
+>>>>>>> Stashed changes
 import type { CourseSummary } from "../types";
 
 export function ProfessorPage() {
 	const { profile } = useAuth();
+<<<<<<< Updated upstream
 	const navigate = useNavigate();
 	const [courses, setCourses] = useState<CourseSummary[]>([]);
 	const [title, setTitle] = useState("");
 	const [status, setStatus] = useState("Cargando asignaturas...");
 	const [busy, setBusy] = useState(false);
+=======
+	const [courses, setCourses] = useState<CourseSummary[]>([]);
+	const [status, setStatus] = useState("Cargando asignaturas...");
+>>>>>>> Stashed changes
 	const refresh = async () => {
 		if (!profile) return;
 		const items = await listAssignments("profesor", profile.uid);
@@ -19,6 +33,7 @@ export function ProfessorPage() {
 		setStatus(items.length ? "" : "Todavía no tienes asignaturas.");
 	};
 	useEffect(() => { void refresh().catch(() => setStatus("No se pudieron cargar las asignaturas.")); }, [profile]);
+<<<<<<< Updated upstream
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!profile || !title.trim()) return;
@@ -50,3 +65,19 @@ export function ProfessorPage() {
 		<div className="management-list">{courses.map((course) => <article className="management-row" key={course.id}><Link to={`/profesor/asignaturas/${course.id}`}>{course.title}</Link><div><button className="button button-quiet" onClick={() => void rename(course)}>Renombrar</button><button className="button button-danger" onClick={() => void remove(course)}>Eliminar</button></div></article>)}</div>
 	</WorkspaceLayout>;
 }
+=======
+	return <WorkspaceLayout title="Mis asignaturas">
+		{status && <p className="status" role="status">{status}</p>}
+		<div className="course-grid">{courses.map((course) =>
+			<Link className="course-card course-card-link" key={course.id} to={`/profesor/asignaturas/${course.id}`}>
+				<CourseThumbnail course={course} />
+				<div><h2>{course.title}</h2><p>{course.description || "Recursos de la asignatura"}</p></div>
+			</Link>)}</div>
+	</WorkspaceLayout>;
+}
+
+/**
+ * Página de detalle de una asignatura.
+ * Contiene la administración de unidades, alumnos, recursos, comentarios y edición del curso.
+ */
+>>>>>>> Stashed changes
