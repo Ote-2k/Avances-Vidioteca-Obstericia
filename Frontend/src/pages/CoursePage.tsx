@@ -20,6 +20,7 @@ export function CoursePage() {
 	const [newUnit, setNewUnit] = useState("");
 	const [commentText, setCommentText] = useState("");
 	const [editMode, setEditMode] = useState(false);
+	const [collapsedUnits, setCollapsedUnits] = useState<Set<string>>(() => new Set());
 	const recordedVisit = useRef("");
 	const lastObservedUnit = useRef("");
 	const navigate = useNavigate();
@@ -33,6 +34,7 @@ export function CoursePage() {
 	};
 	useEffect(() => {
 		setEditMode(false);
+		setCollapsedUnits(new Set());
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar la asignatura."); });
 	}, [assignmentId, profile]);
 	useEffect(() => {
@@ -45,7 +47,15 @@ export function CoursePage() {
 			: assignmentNavigationItem(assignmentId, course.title);
 		recordedVisit.current = visitKey;
 		lastObservedUnit.current = unit?.id || "";
-		if (unit) document.getElementById(`unit-${unit.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+		if (unit) {
+			setCollapsedUnits((current) => {
+				if (!current.has(unit.id)) return current;
+				const expanded = new Set(current);
+				expanded.delete(unit.id);
+				return expanded;
+			});
+			document.getElementById(`unit-${unit.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+		}
 		void navigation?.recordVisit(entry);
 	}, [assignmentId, course, isStudent, location.hash, location.key, navigation?.recordVisit]);
 	useEffect(() => {
@@ -126,6 +136,14 @@ export function CoursePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo eliminar el recurso."); }
 	}
+	function toggleUnit(unitId: string) {
+		setCollapsedUnits((current) => {
+			const updated = new Set(current);
+			if (updated.has(unitId)) updated.delete(unitId);
+			else updated.add(unitId);
+			return updated;
+		});
+	}
 	return <WorkspaceLayout title={course?.title || "Asignatura"} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
 		{status && <p className="status" role="status">{status}</p>}
 		{course && <>
@@ -135,21 +153,25 @@ export function CoursePage() {
 			{isTeacher && editMode && <><form className="resource-create-form" onSubmit={createNewResource}><select aria-label="Unidad del recurso" value={resourceUnitId || course.units[0]?.id || ""} onChange={(event) => setResourceUnitId(event.target.value)} required>{course.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select><button className="button button-primary">Crear recurso</button></form><form className="inline-form" onSubmit={addUnit}><input aria-label="Nombre de la unidad" placeholder="Nueva unidad" value={newUnit} onChange={(event) => setNewUnit(event.target.value)} required /><button className="button button-quiet">Agregar unidad</button></form></>}
 			{course.units.map((unit) => {
 				const unitResources = course.resources.filter((resource) => resource.unitId === unit.id);
+				const isUnitCollapsed = collapsedUnits.has(unit.id);
 				return <section className="unit-block" id={`unit-${unit.id}`} key={unit.id}>
 					<header>
-						<h2><Link className="unit-title-link" to={`#unit-${encodeURIComponent(unit.id)}`}>{unit.name}</Link></h2>
+						<h2><button className="unit-title-toggle" type="button" aria-expanded={!isUnitCollapsed} aria-controls={`unit-resources-${unit.id}`} onClick={() => toggleUnit(unit.id)}>
+							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" /></svg>
+							{unit.name}
+						</button></h2>
 						<span>{unitResources.length} recursos</span>
 						{isStudent && <FavoriteButton item={unitNavigationItem(course.id, course.title, unit.id, unit.name)} />}
 						{isTeacher && editMode && unit.id !== "unidad-principal" && <button className="button button-quiet" onClick={() => void removeUnit(unit.id)}>Eliminar unidad</button>}
 					</header>
-					<div className="resource-grid">{unitResources.map((resource) => <article className="resource-card" key={resource.id}>
+					<div id={`unit-resources-${unit.id}`} hidden={isUnitCollapsed}>{!isUnitCollapsed && <div className="resource-grid">{unitResources.map((resource) => <article className="resource-card" key={resource.id}>
 						<Link to={`/profesor/asignaturas/${assignmentId}/recursos/${resource.id}`}>
 							<div className={`resource-card-thumbnail${resource.thumbnailUrl ? "" : " has-no-thumbnail"}`}>{resource.thumbnailUrl && <img src={resource.thumbnailUrl} alt="" />}</div>
 							<div className="resource-card-info"><h3>{resource.title}</h3>{resource.description && <p className="resource-card-description">{resource.description}</p>}{resource.duration && <small>{resource.duration}</small>}</div>
 						</Link>
 						{isStudent && <FavoriteButton item={resourceNavigationItem(course.id, course.title, resource.id, resource.title)} />}
 						{isTeacher && editMode && <button className="button button-danger" onClick={() => void removeResource(resource.id, resource.title)}>Eliminar</button>}
-					</article>)}</div>
+					</article>)}</div>}</div>
 				</section>;
 			})}
 			{!course.resources.length && <p className="empty-state">Todavía no hay recursos disponibles.</p>}

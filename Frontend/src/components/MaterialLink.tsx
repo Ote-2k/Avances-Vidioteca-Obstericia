@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ResourceMaterial } from "../types";
+import { parseVideoTimestamp } from "../services/videoTimestamps";
 
 /**
  * Enlace de material de apoyo que soporta archivos locales y URLs externas.
@@ -8,9 +9,13 @@ export function MaterialLink({ material }: { material: ResourceMaterial }) {
 	const { href, missing } = useMaterialHref(material);
 	const opensPdf = isPdfMaterial(material);
 	return <a className="material-link" href={withPdfPage(href, material)} target={opensPdf || !material.localKey ? "_blank" : undefined} rel="noreferrer" download={material.localKey && !opensPdf ? material.title : undefined}>
-		<strong><svg className="material-document-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.75h8l4.25 4.5v14H6z" /><path d="M14 2.75v5h4.25M9 13h6M9 16.5h6" /></svg>{material.title}</strong>
+		<strong><MaterialDocumentIcon />{material.title}</strong>
 		<span>{missing ? "Archivo no disponible en este navegador" : `${material.format}${material.description ? ` · ${material.description}` : ""}`}</span>
 	</a>;
+}
+
+export function MaterialDocumentIcon() {
+	return <svg className="material-document-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.75h8l4.25 4.5v14H6z" /><path d="M14 2.75v5h4.25M9 13h6M9 16.5h6" /></svg>;
 }
 
 function useMaterialHref(material: ResourceMaterial) {
@@ -62,15 +67,14 @@ function withPdfPage(href: string, material: ResourceMaterial) {
 }
 
 export function ResourceDescription({ description, materials, onSeek }: { description: string; materials: ResourceMaterial[]; onSeek: (seconds: number) => void }) {
-	const tokenPattern = /\[(\d{1,2}:[0-5]\d(?::[0-5]\d)?)\]|\[\[([^\]\n]+)\]\]/g;
+	const tokenPattern = /\[(\d+:[0-5]\d(?::[0-5]\d)?)\]|\[\[([^\]\n]+)\]\]/g;
 	const content: React.ReactNode[] = [];
 	let lastIndex = 0;
 	let match: RegExpExecArray | null;
 	while ((match = tokenPattern.exec(description))) {
 		if (match.index > lastIndex) content.push(description.slice(lastIndex, match.index));
 		if (match[1]) {
-			const parts = match[1].split(":").map(Number);
-			const seconds = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+			const seconds = parseVideoTimestamp(match[1]);
 			content.push(<button className="description-inline-link" type="button" key={`time-${match.index}`} onClick={() => onSeek(seconds)}>{match[1]}</button>);
 		} else {
 			const title = match[2].trim();
