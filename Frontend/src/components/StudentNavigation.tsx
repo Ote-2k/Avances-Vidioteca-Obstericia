@@ -97,11 +97,13 @@ export function FavoriteButton({ item }: { item: StudentNavigationItem }) {
 	if (!navigation) return null;
 	const isFavorite = navigation.favorites.some((favorite) => favorite.key === item.key);
 	return <button
-		className="button button-quiet favorite-toggle"
+		className="button button-quiet icon-button favorite-toggle"
 		type="button"
+		aria-label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+		title={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
 		aria-pressed={isFavorite}
 		onClick={() => void navigation.toggleFavorite(item)}
-	>{isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}</button>;
+	><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.43 1.07 6.25L12 17.13 6.38 20.1l1.07-6.25L2.9 9.4l6.3-.9L12 2.8z" /></svg></button>;
 }
 
 export function StudentNavigationPanel({ collapsed = false }: { collapsed?: boolean }) {

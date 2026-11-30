@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CourseThumbnail } from "../components/CourseThumbnail";
-import { FavoriteButton } from "../components/StudentNavigation";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { listAssignments } from "../services/courses";
-import { assignmentNavigationItem } from "../services/studentNavigation";
 import type { CourseSummary } from "../types";
 
 export function StudentPage() {
@@ -19,7 +17,14 @@ export function StudentPage() {
 			setStatus(items.length ? "" : "No hay asignaturas publicadas.");
 		}).catch((error: unknown) => {
 			console.error(error);
-			setStatus("No se pudieron cargar las asignaturas desde Firebase.");
+			const errorCode = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+				? error.code
+				: "";
+			setStatus(errorCode === "permission-denied"
+				? "Firestore denegó el acceso. Publica las reglas actualizadas para permitir que los alumnos vean todas las asignaturas publicadas."
+				: error instanceof Error
+					? `No se pudieron cargar las asignaturas desde Firebase: ${error.message}`
+					: "No se pudieron cargar las asignaturas desde Firebase.");
 		});
 	}, [profile]);
 	return <WorkspaceLayout title="Todas las asignaturas">
@@ -29,7 +34,6 @@ export function StudentPage() {
 				<CourseThumbnail course={course} />
 				<div><h2>{course.title}</h2><p>{course.description || "Recursos de la asignatura"}</p></div>
 			</Link>
-			<FavoriteButton item={assignmentNavigationItem(course.id, course.title)} />
 		</article>)}</div>
 	</WorkspaceLayout>;
 }

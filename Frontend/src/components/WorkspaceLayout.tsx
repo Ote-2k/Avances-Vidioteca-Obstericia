@@ -30,7 +30,7 @@ export function useCourseCoverUrl(localKey?: string, fallbackUrl?: string) {
 /**
  * Layout base para todas las vistas internas de la videoteca.
  */
-export function WorkspaceLayout({ title, children, bannerUrl, bannerLocalKey, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; bannerUrl?: string; bannerLocalKey?: string; backHref?: string; backLabel?: string }>) {
+export function WorkspaceLayout({ title, titleActions, children, bannerUrl, bannerLocalKey, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; titleActions?: React.ReactNode; bannerUrl?: string; bannerLocalKey?: string; backHref?: string; backLabel?: string }>) {
 	const { profile, logout } = useAuth();
 	const navigation = useStudentNavigation();
 	const resolvedBannerUrl = useCourseCoverUrl(bannerLocalKey, bannerUrl);
@@ -42,7 +42,7 @@ export function WorkspaceLayout({ title, children, bannerUrl, bannerLocalKey, ba
 		<main className="workspace-main">
 			<p className="eyebrow">{profile?.role}</p>
 			{resolvedBannerUrl && <img className="workspace-banner" src={resolvedBannerUrl} alt={`Banner de ${title}`} />}
-			<h1>{title}</h1>
+			<h1 className={titleActions ? "workspace-heading-with-actions" : undefined}>{titleActions ? <><span>{title}</span>{titleActions}</> : title}</h1>
 			{children}
 		</main>
 	</div>;

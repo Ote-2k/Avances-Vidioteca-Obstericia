@@ -46,7 +46,7 @@ export function ResourcePage() {
 	const descriptionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const [isHiddenInput, setIsHiddenInput] = useState(false);
 	const [commentText, setCommentText] = useState("");
-	const [sharePanelOpen, setSharePanelOpen] = useState(false);
+	const [shareDialogOpen, setShareDialogOpen] = useState(false);
 	const [shareTimestampEnabled, setShareTimestampEnabled] = useState(true);
 	const [shareTimestampInput, setShareTimestampInput] = useState("");
 	const [shareStatus, setShareStatus] = useState("");
@@ -71,6 +71,7 @@ export function ResourcePage() {
 	const [popupPreviewDraft, setPopupPreviewDraft] = useState<ResourcePopup | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
+	const shareDialogRef = useRef<HTMLDialogElement | null>(null);
 	const isTeacher = profile?.role === "profesor";
 	const isStudent = profile?.role === "alumno";
 	const load = async () => {
@@ -120,6 +121,12 @@ export function ResourcePage() {
 		const timeout = window.setTimeout(() => setRecentlyCreated(null), 3000);
 		return () => window.clearTimeout(timeout);
 	}, [recentlyCreated]);
+	useEffect(() => {
+		const dialog = shareDialogRef.current;
+		if (!dialog) return;
+		if (shareDialogOpen && !dialog.open) dialog.showModal();
+		else if (!shareDialogOpen && dialog.open) dialog.close();
+	}, [shareDialogOpen]);
 	useEffect(() => {
 		if (!isStudent || !assignmentId || !resourceId || !resource || resource.id !== resourceId) return;
 		if (recordedVisit.current === location.key) return;
@@ -705,26 +712,41 @@ export function ResourcePage() {
 			seekToVideo(target);
 		}
 	}
-	async function shareResource(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		if (!resource || !assignmentId || !resourceId) return;
+	function getResourceShareUrl(): string | null {
+		if (!resource || !assignmentId || !resourceId) return null;
 		const sharedUrl = new URL(window.location.href);
 		sharedUrl.searchParams.delete("t");
 		if (shareTimestampEnabled) {
 			const timestamp = Number(shareTimestampInput);
 			if (!shareTimestampInput.trim() || !Number.isFinite(timestamp) || timestamp < 0) {
 				setShareStatus("Ingresa un segundo válido del video.");
-				return;
+				return null;
 			}
 			sharedUrl.searchParams.set("t", String(Number(timestamp.toFixed(2))));
 		}
+		return sharedUrl.toString();
+	}
+	async function copyResourceLink() {
+		const shareUrl = getResourceShareUrl();
+		if (!shareUrl) return;
+		try {
+			await navigator.clipboard.writeText(shareUrl);
+			setShareStatus("Enlace copiado al portapapeles.");
+		} catch (error) {
+			console.error("No se pudo copiar el enlace del recurso:", error);
+			setShareStatus("No se pudo copiar el enlace. Revisa los permisos del navegador.");
+		}
+	}
+	async function shareResource() {
+		const shareUrl = getResourceShareUrl();
+		if (!shareUrl || !resource) return;
 		try {
 			if (navigator.share) {
-				await navigator.share({ title: resource.title, text: resource.title, url: sharedUrl.toString() });
+				await navigator.share({ title: resource.title, text: resource.title, url: shareUrl });
 				setShareStatus("Enlace compartido.");
 			} else {
-				await navigator.clipboard.writeText(sharedUrl.toString());
-				setShareStatus("Enlace copiado.");
+				await navigator.clipboard.writeText(shareUrl);
+				setShareStatus("Este navegador no ofrece compartir directamente. Enlace copiado al portapapeles.");
 			}
 		} catch (error) {
 			if (error instanceof DOMException && error.name === "AbortError") return;
@@ -832,26 +854,35 @@ export function ResourcePage() {
 		: resource?.title || (resource?.isDraft ? "Nuevo recurso" : "Recurso")} backHref={!editMode ? `/profesor/asignaturas/${assignmentId}` : undefined} backLabel={!editMode ? "← Asignatura" : undefined}>
 		{status && <p className="status" role={status.startsWith("No se pudieron guardar los cambios:") ? "alert" : "status"}>{status}</p>}
 		{resource && <>
-			{isStudent && assignmentId && <div className="course-mode-actions"><FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} /></div>}
 			{saveSuccess && !editMode && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => { setSaveSuccess(false); setEditMode(true); }}>Editar recurso</button></div>}
 			{isTeacher && !editMode && !saveSuccess && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button></div>}
-			{!editMode && <section className="resource-share">
-				<button className="button button-quiet" type="button" aria-expanded={sharePanelOpen} onClick={() => {
-					if (!sharePanelOpen) {
-						const currentTime = videoRef.current?.currentTime ?? resource.trimStart ?? 0;
-						setShareTimestampInput(String(Number(currentTime.toFixed(2))));
-						setShareTimestampEnabled(true);
-						setShareStatus("");
-					}
-					setSharePanelOpen(!sharePanelOpen);
-				}}>Compartir recurso</button>
-				{sharePanelOpen && <form className="resource-share-panel" onSubmit={(event) => void shareResource(event)}>
-					<label className="resource-share-time-toggle"><input type="checkbox" checked={shareTimestampEnabled} onChange={(event) => { setShareTimestampEnabled(event.target.checked); setShareStatus(""); }} />Iniciar video en</label>
-					{shareTimestampEnabled && <div className="resource-share-time-field"><input aria-label="Segundo inicial del video" type="number" min="0" max={videoDuration || undefined} step="0.1" value={shareTimestampInput} onChange={(event) => { setShareTimestampInput(event.target.value); setShareStatus(""); }} /><span>segundos</span></div>}
-					<button className="button button-primary" type="submit">Compartir enlace</button>
-					{shareStatus && <p className="resource-share-status" role={shareStatus.startsWith("No se pudo") || shareStatus.startsWith("Ingresa") ? "alert" : "status"}>{shareStatus}</p>}
-				</form>}
-			</section>}
+			{!editMode && <div className="resource-action-icons">
+				{isStudent && assignmentId && <FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} />}
+				<section className="resource-share">
+				<button className="button button-quiet icon-button resource-share-trigger" type="button" aria-label="Compartir recurso" title="Compartir recurso" aria-haspopup="dialog" aria-expanded={shareDialogOpen} onClick={() => {
+					const currentTime = videoRef.current?.currentTime ?? resource.trimStart ?? 0;
+					setShareTimestampInput(String(Number(currentTime.toFixed(2))));
+					setShareTimestampEnabled(true);
+					setShareStatus("");
+					setShareDialogOpen(true);
+				}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4" /></svg></button>
+				<dialog ref={shareDialogRef} className="resource-share-dialog" aria-labelledby="resource-share-title" onClose={() => setShareDialogOpen(false)} onCancel={() => setShareDialogOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setShareDialogOpen(false); }}>
+					<div className="resource-share-dialog-header">
+						<h2 id="resource-share-title">Compartir recurso</h2>
+						<button className="button button-quiet" type="button" aria-label="Cerrar" onClick={() => setShareDialogOpen(false)}>×</button>
+					</div>
+					<div className="resource-share-dialog-body">
+						<label className="resource-share-time-toggle"><input type="checkbox" checked={shareTimestampEnabled} onChange={(event) => { setShareTimestampEnabled(event.target.checked); setShareStatus(""); }} />Iniciar video en</label>
+						{shareTimestampEnabled && <div className="resource-share-time-field"><input aria-label="Segundo inicial del video" type="number" min="0" max={videoDuration || undefined} step="0.1" value={shareTimestampInput} onChange={(event) => { setShareTimestampInput(event.target.value); setShareStatus(""); }} /><span>segundos</span></div>}
+						<div className="resource-share-actions">
+							<button className="button button-quiet" type="button" onClick={() => void copyResourceLink()}>Copiar enlace</button>
+							<button className="button button-primary" type="button" onClick={() => void shareResource()}>Compartir</button>
+						</div>
+						{shareStatus && <p className="resource-share-status" role={shareStatus.startsWith("No se pudo") || shareStatus.startsWith("Ingresa") ? "alert" : "status"}>{shareStatus}</p>}
+					</div>
+				</dialog>
+				</section>
+			</div>}
 			{isTeacher && editMode ? <section className="resource-editor">
 				<div className="video-source-controls">
 					<label>Fuente del video<select form="resource-edit-form" value={videoSource} onChange={(event) => { setVideoSource(event.target.value === "url" ? "url" : "file"); setSelectedVideoFile(null); setVideoThumbnailPreview(""); setThumbnailStatus(""); setVideoDuration(0); setActiveVideoEditor(null); }}><option value="file">Archivo de video</option><option value="url">URL de video</option></select></label>

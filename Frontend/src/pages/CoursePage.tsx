@@ -5,7 +5,7 @@ import { FavoriteButton, useStudentNavigation } from "../components/StudentNavig
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { addCourseComment, createResource, deleteResource, getCourse, updateCourse } from "../services/courses";
-import { assignmentNavigationItem, resourceNavigationItem, unitNavigationItem } from "../services/studentNavigation";
+import { assignmentNavigationItem, unitNavigationItem } from "../services/studentNavigation";
 import type { CourseView } from "../services/courses";
 import type { CourseComment } from "../types";
 
@@ -144,10 +144,9 @@ export function CoursePage() {
 			return updated;
 		});
 	}
-	return <WorkspaceLayout title={course?.title || "Asignatura"} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
+	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && isStudent ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
 		{status && <p className="status" role="status">{status}</p>}
 		{course && <>
-			{isStudent && <div className="course-mode-actions"><FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /></div>}
 			{course.description && <p className="course-description">{course.description}</p>}
 			{isTeacher && <div className="course-mode-actions"><button className="button button-quiet" type="button" aria-pressed={editMode} onClick={() => setEditMode((enabled) => !enabled)}>{editMode ? "Finalizar edición" : "Editar contenido"}</button></div>}
 			{isTeacher && editMode && <><form className="resource-create-form" onSubmit={createNewResource}><select aria-label="Unidad del recurso" value={resourceUnitId || course.units[0]?.id || ""} onChange={(event) => setResourceUnitId(event.target.value)} required>{course.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select><button className="button button-primary">Crear recurso</button></form><form className="inline-form" onSubmit={addUnit}><input aria-label="Nombre de la unidad" placeholder="Nueva unidad" value={newUnit} onChange={(event) => setNewUnit(event.target.value)} required /><button className="button button-quiet">Agregar unidad</button></form></>}
@@ -169,7 +168,6 @@ export function CoursePage() {
 							<div className={`resource-card-thumbnail${resource.thumbnailUrl ? "" : " has-no-thumbnail"}`}>{resource.thumbnailUrl && <img src={resource.thumbnailUrl} alt="" />}</div>
 							<div className="resource-card-info"><h3>{resource.title}</h3>{resource.description && <p className="resource-card-description">{resource.description}</p>}{resource.duration && <small>{resource.duration}</small>}</div>
 						</Link>
-						{isStudent && <FavoriteButton item={resourceNavigationItem(course.id, course.title, resource.id, resource.title)} />}
 						{isTeacher && editMode && <button className="button button-danger" onClick={() => void removeResource(resource.id, resource.title)}>Eliminar</button>}
 					</article>)}</div>}</div>
 				</section>;
