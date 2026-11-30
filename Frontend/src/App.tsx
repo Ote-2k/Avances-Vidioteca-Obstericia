@@ -8,6 +8,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
+import { StudentNavigationProvider } from "./components/StudentNavigation";
 import type { UserRole } from "./types";
 import { LoginPage, RegisterPage } from "./pages/AccessPages";
 
@@ -61,7 +62,8 @@ function LegacyResourceRedirect() {
 }
 
 export default function App() {
-	return (
+	const { profile } = useAuth();
+	const routes = (
 		<Suspense fallback={<LoadingScreen />}>
 			<Routes>
 				<Route path="/" element={<LandingRedirect />} />
@@ -74,14 +76,17 @@ export default function App() {
 				<Route path="/alumno" element={<RoleGate roles={["alumno"]}><StudentPage /></RoleGate>} />
 				<Route path="/profesor" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
 				<Route path="/Vista/Profesor/main.html" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
-				<Route path="/Vista/Profesor/asignatura-1.html" element={<RoleGate roles={["profesor", "alumno"]}><LegacyCourseRedirect /></RoleGate>} />
-				<Route path="/Vista/Profesor/recurso.html" element={<RoleGate roles={["profesor", "alumno"]}><LegacyResourceRedirect /></RoleGate>} />
-				<Route path="/profesor/asignaturas/:assignmentId" element={<RoleGate roles={["profesor", "alumno"]}><CoursePage /></RoleGate>} />
-				<Route path="/profesor/asignaturas/:assignmentId/recursos/:resourceId" element={<RoleGate roles={["profesor", "alumno"]}><ResourcePage /></RoleGate>} />
+				<Route path="/Vista/Profesor/asignatura-1.html" element={<RoleGate roles={["profesor", "alumno", "admin"]}><LegacyCourseRedirect /></RoleGate>} />
+				<Route path="/Vista/Profesor/recurso.html" element={<RoleGate roles={["profesor", "alumno", "admin"]}><LegacyResourceRedirect /></RoleGate>} />
+				<Route path="/profesor/asignaturas/:assignmentId" element={<RoleGate roles={["profesor", "alumno", "admin"]}><CoursePage /></RoleGate>} />
+				<Route path="/profesor/asignaturas/:assignmentId/recursos/:resourceId" element={<RoleGate roles={["profesor", "alumno", "admin"]}><ResourcePage /></RoleGate>} />
 				<Route path="/admin" element={<RoleGate roles={["admin"]}><AdminPage /></RoleGate>} />
 				<Route path="/Vista/Admin/admin.html" element={<RoleGate roles={["admin"]}><AdminPage /></RoleGate>} />
 				<Route path="*" element={<Navigate to="/" replace />} />
 			</Routes>
 		</Suspense>
 	);
+	return profile?.role === "alumno" || profile?.role === "profesor"
+		? <StudentNavigationProvider uid={profile.uid}>{routes}</StudentNavigationProvider>
+		: routes;
 }

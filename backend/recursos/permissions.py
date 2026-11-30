@@ -6,7 +6,7 @@ from usuarios.models import User
 
 
 def can_access_resource(user, resource):
-    """Indica si el usuario puede acceder al recurso según rol y matrícula."""
+    """Indica si el usuario puede acceder al recurso según rol y visibilidad."""
     assignment = resource.unidad.asignatura
     if user.role == User.Role.ADMIN:
         return True
@@ -15,7 +15,6 @@ def can_access_resource(user, resource):
     if user.role == User.Role.ALUMNO:
         return (
             assignment.published
-            and resource.unidad.asignatura.enrolled_students.filter(pk=user.pk).exists()
             and not resource.is_hidden
             and not resource.is_draft
         )

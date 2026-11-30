@@ -26,7 +26,6 @@ def visible_resources_for(user):
     if user.role == User.Role.ALUMNO:
         return resources.filter(
             unidad__asignatura__published=True,
-            unidad__asignatura__enrolled_students=user,
             is_hidden=False,
             is_draft=False,
         )

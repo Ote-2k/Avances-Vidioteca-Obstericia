@@ -88,11 +88,12 @@ para modificar asignaturas ni unidades.
 ## Asignaturas
 
 Las asignaturas tienen un profesor propietario, título, descripción, URL
-opcional de portada, estado de publicación y una lista de alumnos inscritos.
+opcional de portada, estado de publicación y un campo heredado de alumnos inscritos.
 Los profesores de área pueden crear y gestionar sus propias asignaturas; el
 rol `admin` puede gestionar todas. Los profesores pueden consultar las
 asignaturas que tienen asignadas, pero no crearlas, editarlas ni eliminarlas.
-Los alumnos solo ven asignaturas publicadas en las que están inscritos. La API
+Todos los alumnos pueden ver todas las asignaturas publicadas, sin importar el
+campo heredado `enrolled_students`. La API
 ofrece el CRUD en
 `/api/asignaturas/` y la interfaz navegable de DRF permite probarlo tras iniciar
 sesión. El listado permite buscar por título o descripción con `?search=texto`,
@@ -107,8 +108,8 @@ Las unidades pertenecen a una asignatura y se administran desde rutas anidadas:
 `/api/asignaturas/{id}/unidades/` lista o crea unidades y
 `/api/asignaturas/{id}/unidades/{unidad_id}/` consulta, edita o elimina una.
 Profesores y profesores de área solo pueden gestionar unidades de sus
-asignaturas. Los alumnos inscritos pueden consultarlas cuando la asignatura
-está publicada. La asignatura asociada se toma de la ruta para impedir mover una
+asignaturas. Todos los alumnos pueden consultarlas cuando la asignatura está
+publicada. La asignatura asociada se toma de la ruta para impedir mover una
 unidad a otra asignatura modificando la solicitud.
 
 ## Recursos, documentos y comentarios
@@ -129,8 +130,8 @@ La API registra estos endpoints en el API Root:
 
 - `/api/recursos/`: profesores y profesores de área pueden crear y gestionar
   recursos de sus propias asignaturas; el rol `admin` puede gestionar todos.
-  Los alumnos inscritos solo consultan recursos de asignaturas publicadas que
-  no estén ocultos ni en borrador.
+  Los alumnos pueden consultar los recursos visibles de todas las asignaturas
+  publicadas; los ocultos y borradores siguen restringidos.
 - `/api/documentos/`: gestión de archivos y enlaces de apoyo asociados a un
   recurso accesible; la edición corresponde al profesor propietario o al rol
   `admin`.

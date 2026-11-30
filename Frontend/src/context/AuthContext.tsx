@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect, useState, type PropsWithChildren 
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
 import type { UserProfile, UserRole } from "../types";
 
 interface AuthContextValue {
@@ -45,8 +46,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			const snapshot = await getDoc(doc(db, "usuarios", currentUser.uid));
 			const data = snapshot.data();
 			if (snapshot.exists() && data && roles.has(data.role)) {
+				if (data.role === "alumno" && !isAllowedStudentEmail(currentUser.email)) {
+					setUser(currentUser);
+					setProfile(null);
+					setError(STUDENT_EMAIL_DOMAIN_ERROR);
+					return;
+				}
 				setUser(currentUser);
-				setProfile({ uid: currentUser.uid, email: currentUser.email || "", displayName: data.displayName || data.nombre || currentUser.displayName || "Usuario", role: data.role });
 				setProfile({ uid: currentUser.uid, email: currentUser.email || "", displayName: data.displayName || data.nombre || currentUser.displayName || currentUser.email?.split("@")[0] || "Participante", role: data.role });
 				setError("");
 			} else {
@@ -78,12 +84,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				const profileSnapshot = await getDoc(doc(db, "usuarios", nextUser.uid));
 				const data = profileSnapshot.data();
 				if (active && profileSnapshot.exists() && data && roles.has(data.role)) {
-					setProfile({
-						uid: nextUser.uid,
-						email: nextUser.email || "",
-						displayName: data.displayName || data.nombre || nextUser.displayName || nextUser.email?.split("@")[0] || "Participante",
-						role: data.role
-					});
+					if (data.role === "alumno" && !isAllowedStudentEmail(nextUser.email)) {
+						setError(STUDENT_EMAIL_DOMAIN_ERROR);
+					} else {
+						setProfile({
+							uid: nextUser.uid,
+							email: nextUser.email || "",
+							displayName: data.displayName || data.nombre || nextUser.displayName || nextUser.email?.split("@")[0] || "Participante",
+							role: data.role
+						});
+					}
 				} else if (active) {
 					setError("La cuenta no tiene un perfil o rol válido.");
 				}

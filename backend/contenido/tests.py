@@ -103,7 +103,7 @@ class AsignaturaApiTests(TestCase):
         self.assignment.refresh_from_db()
         self.assertEqual(self.assignment.title, "Obstetricia")
 
-    def test_student_only_sees_published_assignments_they_are_enrolled_in(self):
+    def test_student_sees_all_published_assignments_without_enrollment(self):
         enrolled = Asignatura.objects.create(
             title="Asignatura inscrita",
             owner=self.teacher,
@@ -116,7 +116,7 @@ class AsignaturaApiTests(TestCase):
             published=False,
         )
         unpublished.enrolled_students.add(self.student)
-        Asignatura.objects.create(
+        unassigned = Asignatura.objects.create(
             title="Asignatura sin inscripción",
             owner=self.teacher,
             published=True,
@@ -128,7 +128,7 @@ class AsignaturaApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             [item["id"] for item in response.data["results"]],
-            [enrolled.pk],
+            [enrolled.pk, unassigned.pk, self.assignment.pk],
         )
 
     def test_assignment_list_can_filter_by_publication_status(self):
@@ -392,8 +392,7 @@ class UnidadApiTests(TestCase):
         self.assertEqual(create_response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(update_response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_student_can_read_units_in_published_enrolled_assignment(self):
-        self.assignment.enrolled_students.add(self.student)
+    def test_student_can_read_units_in_published_assignment_without_enrollment(self):
         self.client.force_authenticate(self.student)
 
         list_response = self.client.get(self.list_url)
@@ -403,7 +402,7 @@ class UnidadApiTests(TestCase):
         self.assertEqual([item["id"] for item in list_response.data], [self.unit.pk])
         self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
 
-    def test_student_cannot_read_units_in_unpublished_or_unenrolled_assignments(self):
+    def test_student_cannot_read_units_in_unpublished_assignments(self):
         unpublished = Asignatura.objects.create(
             title="No publicada",
             owner=self.teacher,
@@ -412,12 +411,13 @@ class UnidadApiTests(TestCase):
         unpublished.enrolled_students.add(self.student)
         self.client.force_authenticate(self.student)
 
-        unenrolled_response = self.client.get(self.list_url)
+        published_response = self.client.get(self.list_url)
         unpublished_response = self.client.get(
             reverse("unidad-list", args=(unpublished.pk,)),
         )
 
-        self.assertEqual(unenrolled_response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(published_response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in published_response.data], [self.unit.pk])
         self.assertEqual(unpublished_response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_student_cannot_create_or_edit_units(self):

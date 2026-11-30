@@ -13,9 +13,15 @@ service firebase.storage {
         && assignment(assignmentId).ownerUid == request.auth.uid;
     }
 
+    function studentEmailAllowed() {
+      return request.auth.token.email is string
+        && request.auth.token.email.lower().matches('^[^@]+@(ucen\\.cl|alumnos\\.ucentral\\.cl|ucentral\\.cl)$');
+    }
+
     function studentCanRead(assignmentId) {
       return request.auth != null
         && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.role == 'alumno'
+        && studentEmailAllowed()
         && assignment(assignmentId).published == true;
     }
 

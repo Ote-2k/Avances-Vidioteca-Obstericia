@@ -53,42 +53,56 @@ function normalizeResource(id: string, data: Record<string, unknown>): ResourceS
 	};
 }
 
+function getProfessorUids(data: Record<string, unknown>): string[] {
+	const assignedUids = Array.isArray(data.professorUids)
+		? data.professorUids.filter((uid): uid is string => typeof uid === "string")
+		: [];
+	const ownerUid = typeof data.ownerUid === "string" ? [data.ownerUid] : [];
+	return [...new Set([...assignedUids, ...ownerUid])];
+}
+
 /**
  * Devuelve la lista de asignaturas visibles para el rol actual.
- * Los alumnos solo reciben asignaturas publicadas y matriculadas.
+ * Los alumnos reciben todas las asignaturas publicadas.
  */
-export async function listAssignments(role: UserRole, uid: string, email = ""): Promise<CourseSummary[]> {
-	const normalizedEmail = email.trim().toLowerCase();
-	if (role === "alumno" && !normalizedEmail) return [];
-	const assignmentsQuery = role === "alumno"
-		? query(assignments, where("published", "==", true), where("estudiantesInscritos", "array-contains", normalizedEmail))
-		: query(assignments, where("ownerUid", "==", uid));
-	const snapshot = await getDocs(assignmentsQuery);
-	return snapshot.docs.map((item) => {
-		const data = item.data();
-		return {
-			id: item.id,
-			title: String(data.course?.title || "Asignatura sin nombre"),
-			description: String(data.course?.description || ""),
-			coverUrl: String(data.course?.coverUrl || ""),
-			ownerUid: data.ownerUid,
-			published: data.published === true,
-			estudiantesInscritos: Array.isArray(data.estudiantesInscritos) ? data.estudiantesInscritos : undefined
-		};
-	}).filter((assignment) => role !== "alumno"
-		|| assignment.estudiantesInscritos?.some((studentEmail) => studentEmail.toLowerCase() === normalizedEmail));
+export async function listAssignments(role: UserRole, uid: string, _email = ""): Promise<CourseSummary[]> {
+	const snapshots = role === "alumno"
+		? [await getDocs(query(assignments, where("published", "==", true)))]
+		: role === "profesor"
+			? await Promise.all([
+				getDocs(query(assignments, where("ownerUid", "==", uid))),
+				getDocs(query(assignments, where("professorUids", "array-contains", uid)))
+			])
+			: [await getDocs(assignments)];
+	const results = new Map<string, CourseSummary>();
+	for (const snapshot of snapshots) {
+		for (const item of snapshot.docs) {
+			const data = item.data();
+			results.set(item.id, {
+				id: item.id,
+				title: String(data.course?.title || "Asignatura sin nombre"),
+				description: String(data.course?.description || ""),
+				coverUrl: String(data.course?.coverUrl || ""),
+				coverLocalKey: typeof data.course?.coverLocalKey === "string" ? data.course.coverLocalKey : undefined,
+				ownerUid: data.ownerUid,
+				professorUids: getProfessorUids(data),
+				published: data.published === true,
+				estudiantesInscritos: Array.isArray(data.estudiantesInscritos) ? data.estudiantesInscritos : undefined
+			});
+		}
+	}
+	return [...results.values()];
 }
 
 /**
  * Carga una asignatura completa con sus recursos, unidades y comentarios.
  */
-export async function getCourse(assignmentId: string, role: UserRole, email = ""): Promise<CourseView | null> {
+export async function getCourse(assignmentId: string, role: UserRole, _email = ""): Promise<CourseView | null> {
 	const assignmentRef = doc(db, "asignaturas", assignmentId);
 	const snapshot = await getDoc(assignmentRef);
 	if (!snapshot.exists()) return null;
 	const saved = snapshot.data();
-	const enrolledEmails = Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : [];
-	if (role === "alumno" && (saved.published !== true || !enrolledEmails.some((studentEmail) => studentEmail.toLowerCase() === email.trim().toLowerCase()))) return null;
+	if (role === "alumno" && saved.published !== true) return null;
 	const resourceCollection = collection(assignmentRef, "recursos");
 	const resourceSnapshot = await getDocs(role === "alumno"
 		? query(resourceCollection, where("isHidden", "==", false))
@@ -102,23 +116,36 @@ export async function getCourse(assignmentId: string, role: UserRole, email = ""
 		title: String(saved.course?.title || "Asignatura sin nombre"),
 		description: String(saved.course?.description || ""),
 		coverUrl: String(saved.course?.coverUrl || ""),
+		coverLocalKey: typeof saved.course?.coverLocalKey === "string" ? saved.course.coverLocalKey : undefined,
 		ownerUid: saved.ownerUid,
+		professorUids: getProfessorUids(saved),
 		published: saved.published === true,
-		estudiantesInscritos: enrolledEmails,
+		estudiantesInscritos: Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : undefined,
 		units,
 		comments: Array.isArray(saved.comments?.course) ? saved.comments.course as CourseComment[] : [],
 		resources
 	};
 }
 
+export async function getAssignmentTitle(assignmentId: string, role: UserRole, _email = ""): Promise<string | null> {
+	const snapshot = await getDoc(doc(db, "asignaturas", assignmentId));
+	if (!snapshot.exists()) return null;
+	const saved = snapshot.data();
+	if (role === "alumno" && saved.published !== true) return null;
+	return String(saved.course?.title || "Asignatura sin nombre");
+}
+
 /**
  * Crea una nueva asignatura con estructura base para unidades y comentarios.
  */
-export async function createAssignment(title: string, uid: string): Promise<string> {
+export async function createAssignment(title: string, professorUids: string[], coverLocalKey = ""): Promise<string> {
+	const assignedUids = [...new Set(professorUids.filter(Boolean))];
+	if (!assignedUids.length) throw new Error("Asigna al menos un profesor.");
 	const created = await addDoc(assignments, {
-		course: { title, description: "", coverUrl: "", units: [{ id: "unidad-principal", name: "Unidad principal" }] },
+		course: { title, description: "", coverUrl: "", coverLocalKey, units: [{ id: "unidad-principal", name: "Unidad principal" }] },
 		comments: { course: [] },
-		ownerUid: uid,
+		ownerUid: assignedUids[0],
+		professorUids: assignedUids,
 		published: true,
 		createdAt: serverTimestamp()
 	});
@@ -130,6 +157,18 @@ export async function createAssignment(title: string, uid: string): Promise<stri
  */
 export async function renameAssignment(id: string, title: string): Promise<void> {
 	await updateDoc(doc(db, "asignaturas", id), { "course.title": title, updatedAt: serverTimestamp() });
+}
+
+export async function updateAssignmentDetails(id: string, title: string, professorUids: string[], coverLocalKey?: string): Promise<void> {
+	const assignedUids = [...new Set(professorUids.filter(Boolean))];
+	if (!assignedUids.length) throw new Error("Asigna al menos un profesor.");
+	await updateDoc(doc(db, "asignaturas", id), {
+		"course.title": title,
+		ownerUid: assignedUids[0],
+		professorUids: assignedUids,
+		...(coverLocalKey ? { "course.coverLocalKey": coverLocalKey } : {}),
+		updatedAt: serverTimestamp()
+	});
 }
 
 /**

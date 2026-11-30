@@ -15,7 +15,7 @@ from .serializers import AsignaturaSerializer, UnidadSerializer
 
 
 class AsignaturaViewSet(ModelViewSet):
-    """Expone el CRUD de asignaturas respetando propiedad e inscripción."""
+    """Expone el CRUD de asignaturas respetando propiedad y publicación."""
 
     serializer_class = AsignaturaSerializer
     permission_classes = (CanManageOwnedAssignment,)
@@ -35,10 +35,7 @@ class AsignaturaViewSet(ModelViewSet):
         if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
             return Asignatura.objects.filter(owner=user)
         if user.role == User.Role.ALUMNO:
-            return Asignatura.objects.filter(
-                published=True,
-                enrolled_students=user,
-            )
+            return Asignatura.objects.filter(published=True)
         return Asignatura.objects.none()
 
     def perform_create(self, serializer):
@@ -57,10 +54,7 @@ class AssignmentScopedQuerysetMixin:
         if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
             return Asignatura.objects.filter(owner=user)
         if user.role == User.Role.ALUMNO:
-            return Asignatura.objects.filter(
-                published=True,
-                enrolled_students=user,
-            )
+            return Asignatura.objects.filter(published=True)
         return Asignatura.objects.none()
 
     def get_asignatura(self):
