@@ -16,16 +16,21 @@ export function CoursePage() {
 	const navigation = useStudentNavigation();
 	const [course, setCourse] = useState<CourseView | null>(null);
 	const [status, setStatus] = useState("Cargando asignatura...");
-	const [resourceUnitId, setResourceUnitId] = useState("");
 	const [newUnit, setNewUnit] = useState("");
+	const [unitDialogOpen, setUnitDialogOpen] = useState(false);
+	const [unitSaving, setUnitSaving] = useState(false);
+	const [unitError, setUnitError] = useState("");
+	const [creatingResourceUnitId, setCreatingResourceUnitId] = useState<string | null>(null);
 	const [commentText, setCommentText] = useState("");
 	const [editMode, setEditMode] = useState(false);
 	const [collapsedUnits, setCollapsedUnits] = useState<Set<string>>(() => new Set());
 	const recordedVisit = useRef("");
 	const lastObservedUnit = useRef("");
+	const unitDialogRef = useRef<HTMLDialogElement | null>(null);
 	const navigate = useNavigate();
 	const isTeacher = profile?.role === "profesor";
 	const isStudent = profile?.role === "alumno";
+	const canUseQuickNavigation = isTeacher || isStudent;
 	const load = async () => {
 		if (!assignmentId || !profile) return;
 		const loaded = await getCourse(assignmentId, profile.role, profile.email);
@@ -38,7 +43,13 @@ export function CoursePage() {
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar la asignatura."); });
 	}, [assignmentId, profile]);
 	useEffect(() => {
-		if (!isStudent || !assignmentId || !course || course.id !== assignmentId) return;
+		const dialog = unitDialogRef.current;
+		if (!dialog) return;
+		if (unitDialogOpen && !dialog.open) dialog.showModal();
+		else if (!unitDialogOpen && dialog.open) dialog.close();
+	}, [unitDialogOpen]);
+	useEffect(() => {
+		if (!canUseQuickNavigation || !assignmentId || !course || course.id !== assignmentId) return;
 		const visitKey = `${location.key}:${location.hash}`;
 		if (recordedVisit.current === visitKey) return;
 		const unit = course.units.find((item) => location.hash === `#unit-${encodeURIComponent(item.id)}`);
@@ -57,9 +68,9 @@ export function CoursePage() {
 			document.getElementById(`unit-${unit.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 		}
 		void navigation?.recordVisit(entry);
-	}, [assignmentId, course, isStudent, location.hash, location.key, navigation?.recordVisit]);
+	}, [assignmentId, canUseQuickNavigation, course, location.hash, location.key, navigation?.recordVisit]);
 	useEffect(() => {
-		if (!isStudent || !assignmentId || !course || course.id !== assignmentId || !("IntersectionObserver" in window)) return;
+		if (!canUseQuickNavigation || !assignmentId || !course || course.id !== assignmentId || !("IntersectionObserver" in window)) return;
 		const observer = new IntersectionObserver((entries) => {
 			const visibleSection = entries
 				.filter((entry) => entry.isIntersecting)
@@ -75,12 +86,10 @@ export function CoursePage() {
 			if (section) observer.observe(section);
 		});
 		return () => observer.disconnect();
-	}, [assignmentId, course, isStudent, navigation?.recordVisit]);
-	async function createNewResource(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		if (!assignmentId || !course) return;
-		const unit = course.units.find((item) => item.id === resourceUnitId) || course.units[0];
-		if (!unit) return;
+	}, [assignmentId, canUseQuickNavigation, course, navigation?.recordVisit]);
+	async function createNewResource(unit: CourseView["units"][number]) {
+		if (!assignmentId || creatingResourceUnitId) return;
+		setCreatingResourceUnitId(unit.id);
 		try {
 			setStatus("Creando borrador del recurso...");
 			const id = await createResource(assignmentId, unit, "Nuevo recurso");
@@ -88,14 +97,26 @@ export function CoursePage() {
 		} catch (error) {
 			console.error("No se pudo crear el borrador del recurso:", error);
 			setStatus(error instanceof Error ? `No se pudo crear el recurso: ${error.message}` : "No se pudo crear el recurso.");
+			setCreatingResourceUnitId(null);
 		}
 	}
 	async function addUnit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (!assignmentId || !course || !newUnit.trim()) return;
+		if (!assignmentId || !course || !newUnit.trim() || unitSaving) return;
 		const units = [...course.units, { id: `unidad-${crypto.randomUUID()}`, name: newUnit.trim() }];
-		try { await updateCourse(assignmentId, { units }); setNewUnit(""); await load(); }
-		catch (error) { console.error(error); setStatus("No se pudo agregar la unidad."); }
+		setUnitSaving(true);
+		setUnitError("");
+		try {
+			await updateCourse(assignmentId, { units });
+			setNewUnit("");
+			setUnitDialogOpen(false);
+			await load();
+		} catch (error) {
+			console.error("No se pudo agregar la unidad:", error);
+			setUnitError("No se pudo agregar la unidad.");
+		} finally {
+			setUnitSaving(false);
+		}
 	}
 	async function removeUnit(unitId: string) {
 		if (!assignmentId || !course || unitId === "unidad-principal") return;
@@ -105,7 +126,6 @@ export function CoursePage() {
 		}
 		try {
 			await updateCourse(assignmentId, { units: course.units.filter((unit) => unit.id !== unitId) });
-			setResourceUnitId((current) => current === unitId ? course.units[0]?.id || "" : current);
 			await load();
 		}
 		catch (error) { console.error(error); setStatus("No se pudo eliminar la unidad."); }
@@ -144,12 +164,31 @@ export function CoursePage() {
 			return updated;
 		});
 	}
-	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && isStudent ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
+	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && canUseQuickNavigation ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
 		{status && <p className="status" role="status">{status}</p>}
 		{course && <>
 			{course.description && <p className="course-description">{course.description}</p>}
-			{isTeacher && <div className="course-mode-actions"><button className="button button-quiet" type="button" aria-pressed={editMode} onClick={() => setEditMode((enabled) => !enabled)}>{editMode ? "Finalizar edición" : "Editar contenido"}</button></div>}
-			{isTeacher && editMode && <><form className="resource-create-form" onSubmit={createNewResource}><select aria-label="Unidad del recurso" value={resourceUnitId || course.units[0]?.id || ""} onChange={(event) => setResourceUnitId(event.target.value)} required>{course.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select><button className="button button-primary">Crear recurso</button></form><form className="inline-form" onSubmit={addUnit}><input aria-label="Nombre de la unidad" placeholder="Nueva unidad" value={newUnit} onChange={(event) => setNewUnit(event.target.value)} required /><button className="button button-quiet">Agregar unidad</button></form></>}
+			{isTeacher && <div className="course-mode-actions">
+				<button className="button button-quiet" type="button" aria-pressed={editMode} onClick={() => setEditMode((enabled) => !enabled)}>{editMode ? "Finalizar edición" : "Editar contenido"}</button>
+			</div>}
+			{isTeacher && editMode && <div className="unit-add-actions">
+				<button className="button button-primary" type="button" onClick={() => { setNewUnit(""); setUnitError(""); setUnitDialogOpen(true); }}>+ Agregar unidad</button>
+			</div>}
+			{isTeacher && <dialog ref={unitDialogRef} className="resource-share-dialog" aria-labelledby="add-unit-title" onClose={() => setUnitDialogOpen(false)} onCancel={() => setUnitDialogOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setUnitDialogOpen(false); }}>
+				<div className="resource-share-dialog-header">
+					<h2 id="add-unit-title">Agregar unidad</h2>
+					<button className="button button-quiet" type="button" aria-label="Cerrar" onClick={() => setUnitDialogOpen(false)}>×</button>
+				</div>
+				<form className="resource-share-dialog-body unit-create-form" onSubmit={addUnit}>
+					<label htmlFor="new-unit-name">Nombre de la unidad</label>
+					<input id="new-unit-name" type="text" value={newUnit} onChange={(event) => setNewUnit(event.target.value)} required autoFocus />
+					{unitError && <p className="unit-create-error" role="alert">{unitError}</p>}
+					<div className="resource-share-actions">
+						<button className="button button-quiet" type="button" onClick={() => setUnitDialogOpen(false)} disabled={unitSaving}>Cancelar</button>
+						<button className="button button-primary" type="submit" disabled={unitSaving}>{unitSaving ? "Agregando..." : "Agregar unidad"}</button>
+					</div>
+				</form>
+			</dialog>}
 			{course.units.map((unit) => {
 				const unitResources = course.resources.filter((resource) => resource.unitId === unit.id);
 				const isUnitCollapsed = collapsedUnits.has(unit.id);
@@ -160,8 +199,8 @@ export function CoursePage() {
 							{unit.name}
 						</button></h2>
 						<span>{unitResources.length} recursos</span>
-						{isStudent && <FavoriteButton item={unitNavigationItem(course.id, course.title, unit.id, unit.name)} />}
-						{isTeacher && editMode && unit.id !== "unidad-principal" && <button className="button button-quiet" onClick={() => void removeUnit(unit.id)}>Eliminar unidad</button>}
+						{canUseQuickNavigation && <FavoriteButton item={unitNavigationItem(course.id, course.title, unit.id, unit.name)} />}
+						{isTeacher && editMode && unit.id !== "unidad-principal" && <button className="button button-danger" type="button" onClick={() => void removeUnit(unit.id)}>Eliminar unidad</button>}
 					</header>
 					<div id={`unit-resources-${unit.id}`} hidden={isUnitCollapsed}>{!isUnitCollapsed && <div className="resource-grid">{unitResources.map((resource) => <article className="resource-card" key={resource.id}>
 						<Link to={`/profesor/asignaturas/${assignmentId}/recursos/${resource.id}`}>
@@ -169,10 +208,15 @@ export function CoursePage() {
 							<div className="resource-card-info"><h3>{resource.title}</h3>{resource.description && <p className="resource-card-description">{resource.description}</p>}{resource.duration && <small>{resource.duration}</small>}</div>
 						</Link>
 						{isTeacher && editMode && <button className="button button-danger" onClick={() => void removeResource(resource.id, resource.title)}>Eliminar</button>}
-					</article>)}</div>}</div>
+					</article>)}
+					{isTeacher && editMode && <button className="resource-card-add" type="button" aria-label={`Agregar recurso en ${unit.name}`} title={`Agregar recurso en ${unit.name}`} disabled={creatingResourceUnitId !== null} onClick={() => void createNewResource(unit)}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+						<span>{creatingResourceUnitId === unit.id ? "Creando recurso..." : "Agregar recurso"}</span>
+					</button>}
+					</div>}</div>
 				</section>;
 			})}
-			{!course.resources.length && <p className="empty-state">Todavía no hay recursos disponibles.</p>}
+			{!course.resources.length && !(isTeacher && editMode) && <p className="empty-state">Todavía no hay recursos disponibles.</p>}
 			<section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={course.comments} profile={profile} onReply={replyToCourseComment} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>
 		</>}
 	</WorkspaceLayout>;

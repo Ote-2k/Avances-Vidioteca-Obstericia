@@ -35,7 +35,7 @@ export function WorkspaceLayout({ title, titleActions, children, bannerUrl, bann
 	const navigation = useStudentNavigation();
 	const resolvedBannerUrl = useCourseCoverUrl(bannerLocalKey, bannerUrl);
 	const showIdentity = Boolean(profile);
-	const showStudentNavigation = profile?.role === "alumno" && Boolean(profile.uid);
+	const showStudentNavigation = (profile?.role === "alumno" || profile?.role === "profesor") && Boolean(profile.uid);
 	const panelOpen = navigation?.panelOpen ?? false;
 	const workspaceBody = <div className={`workspace-body${showStudentNavigation ? ` has-student-navigation${panelOpen ? "" : " navigation-collapsed"}` : ""}`}>
 		{showStudentNavigation && <StudentNavigationPanel collapsed={!panelOpen} />}

@@ -27,7 +27,6 @@ export function ResourcePage() {
 	const [editMode, setEditMode] = useState(false);
 	const [saveBusy, setSaveBusy] = useState(false);
 	const [saveStage, setSaveStage] = useState<"idle" | "saving" | "compressing">("idle");
-	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState("");
 	const [videoSource, setVideoSource] = useState<"file" | "url">("file");
 	const [titleInput, setTitleInput] = useState("");
@@ -67,13 +66,14 @@ export function ResourcePage() {
 	const [popupFormOpen, setPopupFormOpen] = useState(false);
 	const [editingPopupId, setEditingPopupId] = useState<string | null>(null);
 	const [popupBusy, setPopupBusy] = useState(false);
-	const [popupStatus, setPopupStatus] = useState<{ type: "error" | "success"; message: string } | null>(null);
+	const [popupStatus, setPopupStatus] = useState<{ type: "error"; message: string } | null>(null);
 	const [popupPreviewDraft, setPopupPreviewDraft] = useState<ResourcePopup | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
 	const shareDialogRef = useRef<HTMLDialogElement | null>(null);
 	const isTeacher = profile?.role === "profesor";
 	const isStudent = profile?.role === "alumno";
+	const canUseQuickNavigation = isTeacher || isStudent;
 	const load = async () => {
 		if (!assignmentId || !resourceId || !profile) return;
 		setVideoDuration(0);
@@ -106,7 +106,6 @@ export function ResourcePage() {
 	};
 	useEffect(() => {
 		setEditMode(false);
-		setSaveSuccess(false);
 		setRecentlyCreated(null);
 		initialResource.current = null;
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar el recurso."); });
@@ -128,11 +127,11 @@ export function ResourcePage() {
 		else if (!shareDialogOpen && dialog.open) dialog.close();
 	}, [shareDialogOpen]);
 	useEffect(() => {
-		if (!isStudent || !assignmentId || !resourceId || !resource || resource.id !== resourceId) return;
+		if (!canUseQuickNavigation || !assignmentId || !resourceId || !resource || resource.id !== resourceId) return;
 		if (recordedVisit.current === location.key) return;
 		recordedVisit.current = location.key;
 		void navigation?.recordVisit(resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title));
-	}, [assignmentId, assignmentTitle, isStudent, location.key, navigation?.recordVisit, resource]);
+	}, [assignmentId, assignmentTitle, canUseQuickNavigation, location.key, navigation?.recordVisit, resource]);
 	useEffect(() => {
 		let objectUrl = "";
 		if (resource?.videoLocalKey) import("../services/videoFiles").then(({ getLocalVideoUrl }) => getLocalVideoUrl(resource.videoLocalKey!)).then((url) => { objectUrl = url; setVideoUrl(url); }).catch(() => setStatus("El video local no está disponible en este navegador."));
@@ -263,7 +262,6 @@ export function ResourcePage() {
 				await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("El recurso se guardó, pero no se pudo eliminar un documento local retirado.", error));
 			}
 			newlySavedVideoKey = null;
-			setSaveSuccess(true);
 			setSaveError("");
 			setEditMode(false);
 			setSelectedVideoFile(null);
@@ -418,7 +416,7 @@ export function ResourcePage() {
 		try {
 			await updateResource(assignmentId, resourceId, { materials, popups });
 			setResource({ ...resource, materials, popups });
-			setStatus("Documento eliminado del recurso.");
+			setStatus("");
 		}
 		catch (error) {
 			console.error("No se pudo eliminar el documento del recurso:", error);
@@ -649,7 +647,7 @@ export function ResourcePage() {
 			await updateResource(assignmentId, resourceId, { popups });
 			setResource({ ...resource, popups });
 			if (editingPopupId === popupId) closePopupForm();
-			setPopupStatus({ type: "success", message: "Pop-up eliminado." });
+			setPopupStatus(null);
 		} catch (error) {
 			console.error("No se pudo eliminar el pop-up:", error);
 			setPopupStatus({ type: "error", message: error instanceof Error ? `No se pudo eliminar el pop-up: ${error.message}` : "No se pudo eliminar el pop-up." });
@@ -854,10 +852,9 @@ export function ResourcePage() {
 		: resource?.title || (resource?.isDraft ? "Nuevo recurso" : "Recurso")} backHref={!editMode ? `/profesor/asignaturas/${assignmentId}` : undefined} backLabel={!editMode ? "← Asignatura" : undefined}>
 		{status && <p className="status" role={status.startsWith("No se pudieron guardar los cambios:") ? "alert" : "status"}>{status}</p>}
 		{resource && <>
-			{saveSuccess && !editMode && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => { setSaveSuccess(false); setEditMode(true); }}>Editar recurso</button></div>}
-			{isTeacher && !editMode && !saveSuccess && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button></div>}
 			{!editMode && <div className="resource-action-icons">
-				{isStudent && assignmentId && <FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} />}
+				{isTeacher && <button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button>}
+				{canUseQuickNavigation && assignmentId && <FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} />}
 				<section className="resource-share">
 				<button className="button button-quiet icon-button resource-share-trigger" type="button" aria-label="Compartir recurso" title="Compartir recurso" aria-haspopup="dialog" aria-expanded={shareDialogOpen} onClick={() => {
 					const currentTime = videoRef.current?.currentTime ?? resource.trimStart ?? 0;

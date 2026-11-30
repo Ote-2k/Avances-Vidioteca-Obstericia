@@ -86,7 +86,7 @@ export default function App() {
 			</Routes>
 		</Suspense>
 	);
-	return profile?.role === "alumno"
+	return profile?.role === "alumno" || profile?.role === "profesor"
 		? <StudentNavigationProvider uid={profile.uid}>{routes}</StudentNavigationProvider>
 		: routes;
 }

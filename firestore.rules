@@ -23,8 +23,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data.ownerUid == request.auth.uid;
     }
 
-    function ownsStudentNavigation(userId) {
-      return signedIn() && request.auth.uid == userId && roleIs('alumno');
+    function ownsQuickNavigation(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && (roleIs('alumno') || roleIs('profesor'));
     }
 
     function studentCanRead(assignmentId) {
@@ -70,20 +72,20 @@ service cloud.firestore {
       allow update, delete: if roleIs('admin');
 
       match /favoritos/{favoriteId} {
-        allow get, list: if ownsStudentNavigation(userId);
-        allow create, update: if ownsStudentNavigation(userId)
+        allow get, list: if ownsQuickNavigation(userId);
+        allow create, update: if ownsQuickNavigation(userId)
           && request.resource.data.keys().hasOnly([
             'key', 'type', 'assignmentId', 'targetId', 'assignmentTitle',
             'title', 'href', 'savedAt'
           ])
           && request.resource.data.key == favoriteId
           && request.resource.data.type in ['asignatura', 'unidad', 'recurso'];
-        allow delete: if ownsStudentNavigation(userId);
+        allow delete: if ownsQuickNavigation(userId);
       }
 
       match /navegacion/{navigationId} {
-        allow get: if ownsStudentNavigation(userId) && navigationId == 'historial';
-        allow create, update: if ownsStudentNavigation(userId)
+        allow get: if ownsQuickNavigation(userId) && navigationId == 'historial';
+        allow create, update: if ownsQuickNavigation(userId)
           && navigationId == 'historial'
           && request.resource.data.keys().hasOnly(['entries'])
           && request.resource.data.entries is list
