@@ -13,7 +13,7 @@ Vite sirve la SPA durante el desarrollo y compila TypeScript/JSX para producció
 | `Frontend/src/pages/AccessPages.tsx` | Inicio de sesión, recuperación de contraseña y registro. |
 | `Frontend/src/pages/StudentPage.tsx` | Vista del alumno y asignaturas disponibles. |
 | `Frontend/src/pages/ProfessorPage.tsx` | Administración de asignaturas del profesor. |
-| `Frontend/src/pages/CoursePage.tsx` | Gestión de unidades, matrículas, recursos y comentarios de una asignatura. |
+| `Frontend/src/pages/CoursePage.tsx` | Gestión de unidades, recursos y comentarios de una asignatura. |
 | `Frontend/src/pages/ResourcePage.tsx` | Reproducción y edición de recursos, materiales y pop-ups. |
 | `Frontend/src/pages/AdminPage.tsx` | Gestión de usuarios y roles. |
 | `Frontend/src/services/courses.ts` | Consultas y mutaciones tipadas de Firestore. |
@@ -49,7 +49,7 @@ usuarios/{uid}
 
 asignaturas/{assignmentId}
 	ownerUid, published
-	estudiantesInscritos: [correos normalizados]
+	estudiantesInscritos: [campo heredado, ya no controla el acceso]
 	course: { title, description, coverUrl, units[] }
 	comments: { course: [], [resourceId]: [] }
 
@@ -77,7 +77,7 @@ Los alumnos pueden crear su cuenta desde `/registro`; las reglas solo permiten q
 
 Las vistas React actualizan su estado con hooks y persisten operaciones mediante `Frontend/src/services/courses.ts`. Los comentarios y respuestas se agregan con `arrayUnion` para evitar que dos envíos simultáneos sobrescriban el hilo.
 
-Las consultas se filtran por `ownerUid` para profesores. Para alumnos, se requiere `published == true` y que el correo autenticado esté en `estudiantesInscritos`; el profesor administra esa lista desde la asignatura. Las reglas Firestore aplican la misma matrícula al leer asignaturas y recursos, incluso al abrir una URL directamente. Los alumnos reciben solo recursos visibles; los borradores tampoco se muestran.
+Las consultas se filtran por `ownerUid` para profesores. Los alumnos pueden ver todas las asignaturas publicadas, sin depender de una lista de matrícula; la misma regla se aplica al abrir enlaces directos. Los alumnos reciben solo recursos visibles de esas asignaturas; los borradores y recursos ocultos tampoco se muestran. El campo heredado `estudiantesInscritos` se conserva en documentos existentes, pero ya no determina el acceso.
 
 ## Comentarios
 

@@ -30,9 +30,7 @@ service cloud.firestore {
     function studentCanRead(assignmentId) {
       let assignment = get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data;
       return roleIs('alumno')
-        && request.auth.token.email is string
-        && assignment.published == true
-        && assignment.get('estudiantesInscritos', []).hasAny([request.auth.token.email.lower()]);
+        && assignment.published == true;
     }
 
     function onlyAppendedCourseComment() {
@@ -94,15 +92,13 @@ service cloud.firestore {
     }
 
     match /asignaturas/{assignmentId} {
-      // Los alumnos solo consultan asignaturas publicadas en las que están inscritos.
+      // Los alumnos pueden consultar todas las asignaturas publicadas.
       allow get: if (resource == null && roleIs('profesor'))
         || (roleIs('profesor') && resource.data.ownerUid == request.auth.uid)
         || studentCanRead(assignmentId);
       allow list: if (roleIs('profesor') && resource.data.ownerUid == request.auth.uid)
         || (roleIs('alumno')
-          && request.auth.token.email is string
-          && resource.data.published == true
-          && resource.data.get('estudiantesInscritos', []).hasAny([request.auth.token.email.lower()]));
+          && resource.data.published == true);
       allow create: if roleIs('profesor')
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.published is bool;
@@ -113,7 +109,7 @@ service cloud.firestore {
       allow delete: if roleIs('profesor') && resource.data.ownerUid == request.auth.uid;
 
       match /recursos/{resourceId} {
-        // El alumno lee recursos visibles; solo el profesor propietario puede editarlos.
+        // El alumno lee recursos visibles de asignaturas publicadas; solo el profesor propietario puede editarlos.
         allow read: if teacherOwns(assignmentId)
           || (studentCanRead(assignmentId) && resource.data.isHidden == false);
         allow create, delete: if teacherOwns(assignmentId);

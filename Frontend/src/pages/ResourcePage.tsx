@@ -46,6 +46,10 @@ export function ResourcePage() {
 	const descriptionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const [isHiddenInput, setIsHiddenInput] = useState(false);
 	const [commentText, setCommentText] = useState("");
+	const [sharePanelOpen, setSharePanelOpen] = useState(false);
+	const [shareTimestampEnabled, setShareTimestampEnabled] = useState(true);
+	const [shareTimestampInput, setShareTimestampInput] = useState("");
+	const [shareStatus, setShareStatus] = useState("");
 	const [materialFormOpen, setMaterialFormOpen] = useState(false);
 	const [recentlyCreated, setRecentlyCreated] = useState<{ type: "material" | "popup"; id: string } | null>(null);
 	const [materialSource, setMaterialSource] = useState<"file" | "url">("file");
@@ -689,13 +693,43 @@ export function ResourcePage() {
 	}
 	function handleVideoLoadedMetadata(video: HTMLVideoElement) {
 		setVideoDuration(video.duration);
-		const target = editMode ? 0 : resource?.trimStart || 0;
+		const sharedTimeValue = new URLSearchParams(location.search).get("t");
+		const sharedTime = sharedTimeValue !== null ? Number(sharedTimeValue) : NaN;
+		const target = !editMode && Number.isFinite(sharedTime) && sharedTime >= 0
+			? sharedTime
+			: editMode ? 0 : resource?.trimStart || 0;
 		if (Math.abs(video.currentTime - target) < 0.001) {
 			playbackTimeRef.current = target;
 			isSeekingVideoRef.current = false;
 		} else {
-			isSeekingVideoRef.current = true;
-			video.currentTime = target;
+			seekToVideo(target);
+		}
+	}
+	async function shareResource(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!resource || !assignmentId || !resourceId) return;
+		const sharedUrl = new URL(window.location.href);
+		sharedUrl.searchParams.delete("t");
+		if (shareTimestampEnabled) {
+			const timestamp = Number(shareTimestampInput);
+			if (!shareTimestampInput.trim() || !Number.isFinite(timestamp) || timestamp < 0) {
+				setShareStatus("Ingresa un segundo válido del video.");
+				return;
+			}
+			sharedUrl.searchParams.set("t", String(Number(timestamp.toFixed(2))));
+		}
+		try {
+			if (navigator.share) {
+				await navigator.share({ title: resource.title, text: resource.title, url: sharedUrl.toString() });
+				setShareStatus("Enlace compartido.");
+			} else {
+				await navigator.clipboard.writeText(sharedUrl.toString());
+				setShareStatus("Enlace copiado.");
+			}
+		} catch (error) {
+			if (error instanceof DOMException && error.name === "AbortError") return;
+			console.error("No se pudo compartir el recurso:", error);
+			setShareStatus("No se pudo compartir el recurso. Revisa los permisos del navegador.");
 		}
 	}
 	function handleVideoSeeking() {
@@ -758,6 +792,8 @@ export function ResourcePage() {
 	const currentVideoSrc = editMode
 		? videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || (resource?.videoLocalKey ? videoUrl : "")
 		: videoUrl || resource?.videoUrl || "";
+	const shareTimeValue = new URLSearchParams(location.search).get("t");
+	const sharedVideoTime = shareTimeValue !== null && Number.isFinite(Number(shareTimeValue)) && Number(shareTimeValue) >= 0 ? Number(shareTimeValue) : undefined;
 	const currentVideoIsEmbed = !!currentVideoSrc && toEmbedUrl(currentVideoSrc) !== currentVideoSrc;
 	const canEditPopups = isTeacher && editMode && !currentVideoIsEmbed;
 	const trimSelection = activeVideoEditor === "duration" ? {
@@ -799,6 +835,23 @@ export function ResourcePage() {
 			{isStudent && assignmentId && <div className="course-mode-actions"><FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} /></div>}
 			{saveSuccess && !editMode && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => { setSaveSuccess(false); setEditMode(true); }}>Editar recurso</button></div>}
 			{isTeacher && !editMode && !saveSuccess && <div className="course-mode-actions"><button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button></div>}
+			{!editMode && <section className="resource-share">
+				<button className="button button-quiet" type="button" aria-expanded={sharePanelOpen} onClick={() => {
+					if (!sharePanelOpen) {
+						const currentTime = videoRef.current?.currentTime ?? resource.trimStart ?? 0;
+						setShareTimestampInput(String(Number(currentTime.toFixed(2))));
+						setShareTimestampEnabled(true);
+						setShareStatus("");
+					}
+					setSharePanelOpen(!sharePanelOpen);
+				}}>Compartir recurso</button>
+				{sharePanelOpen && <form className="resource-share-panel" onSubmit={(event) => void shareResource(event)}>
+					<label className="resource-share-time-toggle"><input type="checkbox" checked={shareTimestampEnabled} onChange={(event) => { setShareTimestampEnabled(event.target.checked); setShareStatus(""); }} />Iniciar video en</label>
+					{shareTimestampEnabled && <div className="resource-share-time-field"><input aria-label="Segundo inicial del video" type="number" min="0" max={videoDuration || undefined} step="0.1" value={shareTimestampInput} onChange={(event) => { setShareTimestampInput(event.target.value); setShareStatus(""); }} /><span>segundos</span></div>}
+					<button className="button button-primary" type="submit">Compartir enlace</button>
+					{shareStatus && <p className="resource-share-status" role={shareStatus.startsWith("No se pudo") || shareStatus.startsWith("Ingresa") ? "alert" : "status"}>{shareStatus}</p>}
+				</form>}
+			</section>}
 			{isTeacher && editMode ? <section className="resource-editor">
 				<div className="video-source-controls">
 					<label>Fuente del video<select form="resource-edit-form" value={videoSource} onChange={(event) => { setVideoSource(event.target.value === "url" ? "url" : "file"); setSelectedVideoFile(null); setVideoThumbnailPreview(""); setThumbnailStatus(""); setVideoDuration(0); setActiveVideoEditor(null); }}><option value="file">Archivo de video</option><option value="url">URL de video</option></select></label>
@@ -857,7 +910,7 @@ export function ResourcePage() {
 				<form id="resource-edit-form" className="resource-edit-form" onSubmit={(event) => { event.preventDefault(); void save(); }} />
 			</section> : <>
 				{currentVideoSrc && (currentVideoIsEmbed
-					? <iframe ref={videoFrameRef} className="resource-player" src={toEmbedUrl(currentVideoSrc)} title={resource.title} allowFullScreen />
+					? <iframe ref={videoFrameRef} className="resource-player" src={toEmbedUrl(currentVideoSrc, sharedVideoTime)} title={resource.title} allowFullScreen />
 					: <CustomVideoPlayer key={currentVideoSrc} source={currentVideoSrc} poster={resource.thumbnailUrl || undefined} minimumTime={resource.trimStart || 0} maximumTime={resource.trimEnd || undefined} shouldPause={Boolean(activePopup?.pauseVideo)} videoRef={videoRef} onLoadedMetadata={handleVideoLoadedMetadata} onTimeUpdate={handleVideoTimeUpdate} onSeeking={handleVideoSeeking} onSeeked={handleVideoSeeked}>{popupOverlay}</CustomVideoPlayer>)}
 				{resource.description && <ResourceDescription description={resource.description} materials={resource.materials} onSeek={seekToVideo} />}
 			</>}
@@ -900,11 +953,21 @@ export function ResourcePage() {
 	</WorkspaceLayout>;
 }
 
-function toEmbedUrl(url: string): string {
+function toEmbedUrl(url: string, startTime?: number): string {
 	try {
 		const parsed = new URL(url);
-		if (parsed.hostname.includes("youtube.com")) return `https://www.youtube.com/embed/${parsed.searchParams.get("v") || ""}`;
-		if (parsed.hostname === "youtu.be") return `https://www.youtube.com/embed/${parsed.pathname.slice(1)}`;
+		if (parsed.hostname.includes("youtube.com")) {
+			const videoId = parsed.searchParams.get("v") || parsed.pathname.match(/^\/embed\/([^/]+)/)?.[1] || "";
+			if (!videoId) return url;
+			const embedUrl = new URL(`https://www.youtube.com/embed/${videoId}`);
+			if (startTime !== undefined) embedUrl.searchParams.set("start", String(Math.floor(startTime)));
+			return embedUrl.toString();
+		}
+		if (parsed.hostname === "youtu.be") {
+			const embedUrl = new URL(`https://www.youtube.com/embed/${parsed.pathname.slice(1)}`);
+			if (startTime !== undefined) embedUrl.searchParams.set("start", String(Math.floor(startTime)));
+			return embedUrl.toString();
+		}
 	} catch { return url; }
 	return url;
 }

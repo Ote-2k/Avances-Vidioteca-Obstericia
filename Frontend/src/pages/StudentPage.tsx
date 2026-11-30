@@ -22,7 +22,7 @@ export function StudentPage() {
 			setStatus("No se pudieron cargar las asignaturas desde Firebase.");
 		});
 	}, [profile]);
-	return <WorkspaceLayout title="Mis asignaturas">
+	return <WorkspaceLayout title="Todas las asignaturas">
 		{status && <p className="status" role="status">{status}</p>}
 		<div className="course-grid">{courses.map((course) => <article className="course-card" key={course.id}>
 			<Link className="course-card-link" to={`/profesor/asignaturas/${course.id}`}>

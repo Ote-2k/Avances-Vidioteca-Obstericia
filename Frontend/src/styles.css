@@ -110,6 +110,16 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .course-card h2 { margin: 0 0 8px; font-size: 1.08rem; }
 .course-card p { margin: 0; color: var(--muted); }
 .course-mode-actions { display: flex; justify-content: flex-end; margin: 20px 0; }
+.resource-share { position: relative; display: flex; justify-content: flex-end; margin: 16px 0; }
+.resource-share-panel { display: flex; max-width: 100%; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.resource-share { flex-wrap: wrap; }
+.resource-share-panel { flex-basis: 100%; }
+.resource-share-time-toggle { display: inline-flex; align-items: center; gap: 8px; }
+.resource-share-time-toggle input { width: 18px; height: 18px; accent-color: var(--blue); }
+.resource-share-time-field { display: inline-flex; align-items: center; gap: 8px; }
+.resource-share-time-field input { width: 120px; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd6df; border-radius: 8px; }
+.resource-share-time-field span, .resource-share-status { color: var(--muted); font-size: .85rem; }
+.resource-share-status { flex-basis: 100%; margin: 0; }
 .inline-form, .teacher-form { display: flex; flex-wrap: wrap; gap: 9px; margin: 18px 0; }
 .inline-form input, .teacher-form input, .search-label input, .management-row select { min-width: 180px; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }
 .inline-form > input { flex: 1 1 240px; }

@@ -55,13 +55,11 @@ function normalizeResource(id: string, data: Record<string, unknown>): ResourceS
 
 /**
  * Devuelve la lista de asignaturas visibles para el rol actual.
- * Los alumnos solo reciben asignaturas publicadas y matriculadas.
+ * Los alumnos reciben todas las asignaturas publicadas.
  */
-export async function listAssignments(role: UserRole, uid: string, email = ""): Promise<CourseSummary[]> {
-	const normalizedEmail = email.trim().toLowerCase();
-	if (role === "alumno" && !normalizedEmail) return [];
+export async function listAssignments(role: UserRole, uid: string, _email = ""): Promise<CourseSummary[]> {
 	const assignmentsQuery = role === "alumno"
-		? query(assignments, where("published", "==", true), where("estudiantesInscritos", "array-contains", normalizedEmail))
+		? query(assignments, where("published", "==", true))
 		: query(assignments, where("ownerUid", "==", uid));
 	const snapshot = await getDocs(assignmentsQuery);
 	return snapshot.docs.map((item) => {
@@ -76,20 +74,18 @@ export async function listAssignments(role: UserRole, uid: string, email = ""): 
 			published: data.published === true,
 			estudiantesInscritos: Array.isArray(data.estudiantesInscritos) ? data.estudiantesInscritos : undefined
 		};
-	}).filter((assignment) => role !== "alumno"
-		|| assignment.estudiantesInscritos?.some((studentEmail) => studentEmail.toLowerCase() === normalizedEmail));
+	});
 }
 
 /**
  * Carga una asignatura completa con sus recursos, unidades y comentarios.
  */
-export async function getCourse(assignmentId: string, role: UserRole, email = ""): Promise<CourseView | null> {
+export async function getCourse(assignmentId: string, role: UserRole, _email = ""): Promise<CourseView | null> {
 	const assignmentRef = doc(db, "asignaturas", assignmentId);
 	const snapshot = await getDoc(assignmentRef);
 	if (!snapshot.exists()) return null;
 	const saved = snapshot.data();
-	const enrolledEmails = Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : [];
-	if (role === "alumno" && (saved.published !== true || !enrolledEmails.some((studentEmail) => studentEmail.toLowerCase() === email.trim().toLowerCase()))) return null;
+	if (role === "alumno" && saved.published !== true) return null;
 	const resourceCollection = collection(assignmentRef, "recursos");
 	const resourceSnapshot = await getDocs(role === "alumno"
 		? query(resourceCollection, where("isHidden", "==", false))
@@ -106,19 +102,18 @@ export async function getCourse(assignmentId: string, role: UserRole, email = ""
 		coverLocalKey: typeof saved.course?.coverLocalKey === "string" ? saved.course.coverLocalKey : undefined,
 		ownerUid: saved.ownerUid,
 		published: saved.published === true,
-		estudiantesInscritos: enrolledEmails,
+		estudiantesInscritos: Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : undefined,
 		units,
 		comments: Array.isArray(saved.comments?.course) ? saved.comments.course as CourseComment[] : [],
 		resources
 	};
 }
 
-export async function getAssignmentTitle(assignmentId: string, role: UserRole, email = ""): Promise<string | null> {
+export async function getAssignmentTitle(assignmentId: string, role: UserRole, _email = ""): Promise<string | null> {
 	const snapshot = await getDoc(doc(db, "asignaturas", assignmentId));
 	if (!snapshot.exists()) return null;
 	const saved = snapshot.data();
-	const enrolledEmails = Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : [];
-	if (role === "alumno" && (saved.published !== true || !enrolledEmails.some((studentEmail) => studentEmail.toLowerCase() === email.trim().toLowerCase()))) return null;
+	if (role === "alumno" && saved.published !== true) return null;
 	return String(saved.course?.title || "Asignatura sin nombre");
 }
 

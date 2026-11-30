@@ -190,15 +190,15 @@ class RecursoApiTests(TestCase):
         self.assertIn("documentos", response.data)
         self.assertIn("comentarios", response.data)
 
-    def test_student_lists_only_accessible_published_resources(self):
+    def test_student_lists_visible_resources_from_all_published_assignments(self):
         self.client.force_authenticate(self.student)
 
         response = self.client.get(reverse("recurso-list"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
+        self.assertCountEqual(
             [item["id"] for item in response.data],
-            [self.resource.pk],
+            [self.resource.pk, self.foreign_resource.pk],
         )
 
     def test_teacher_cannot_manage_another_teachers_resources(self):
