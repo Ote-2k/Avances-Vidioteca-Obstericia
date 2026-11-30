@@ -21,6 +21,7 @@ export interface CourseSummary {
 	coverUrl?: string;
 	coverLocalKey?: string;
 	ownerUid?: string;
+	professorUids?: string[];
 	published?: boolean;
 	estudiantesInscritos?: string[];
 }

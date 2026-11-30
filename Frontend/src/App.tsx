@@ -76,10 +76,10 @@ export default function App() {
 				<Route path="/alumno" element={<RoleGate roles={["alumno"]}><StudentPage /></RoleGate>} />
 				<Route path="/profesor" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
 				<Route path="/Vista/Profesor/main.html" element={<RoleGate roles={["profesor"]}><ProfessorPage /></RoleGate>} />
-				<Route path="/Vista/Profesor/asignatura-1.html" element={<RoleGate roles={["profesor", "alumno"]}><LegacyCourseRedirect /></RoleGate>} />
-				<Route path="/Vista/Profesor/recurso.html" element={<RoleGate roles={["profesor", "alumno"]}><LegacyResourceRedirect /></RoleGate>} />
-				<Route path="/profesor/asignaturas/:assignmentId" element={<RoleGate roles={["profesor", "alumno"]}><CoursePage /></RoleGate>} />
-				<Route path="/profesor/asignaturas/:assignmentId/recursos/:resourceId" element={<RoleGate roles={["profesor", "alumno"]}><ResourcePage /></RoleGate>} />
+				<Route path="/Vista/Profesor/asignatura-1.html" element={<RoleGate roles={["profesor", "alumno", "admin"]}><LegacyCourseRedirect /></RoleGate>} />
+				<Route path="/Vista/Profesor/recurso.html" element={<RoleGate roles={["profesor", "alumno", "admin"]}><LegacyResourceRedirect /></RoleGate>} />
+				<Route path="/profesor/asignaturas/:assignmentId" element={<RoleGate roles={["profesor", "alumno", "admin"]}><CoursePage /></RoleGate>} />
+				<Route path="/profesor/asignaturas/:assignmentId/recursos/:resourceId" element={<RoleGate roles={["profesor", "alumno", "admin"]}><ResourcePage /></RoleGate>} />
 				<Route path="/admin" element={<RoleGate roles={["admin"]}><AdminPage /></RoleGate>} />
 				<Route path="/Vista/Admin/admin.html" element={<RoleGate roles={["admin"]}><AdminPage /></RoleGate>} />
 				<Route path="*" element={<Navigate to="/" replace />} />

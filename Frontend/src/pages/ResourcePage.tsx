@@ -73,6 +73,7 @@ export function ResourcePage() {
 	const shareDialogRef = useRef<HTMLDialogElement | null>(null);
 	const isTeacher = profile?.role === "profesor";
 	const isStudent = profile?.role === "alumno";
+	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;
 	const load = async () => {
 		if (!assignmentId || !resourceId || !profile) return;
@@ -102,7 +103,7 @@ export function ResourcePage() {
 		initialResource.current = loaded ? { ...loaded, materials: [...loaded.materials], popups: [...loaded.popups] } : null;
 		setComments(loadedComments);
 		setStatus(loaded ? "" : "No se encontró el recurso o no está publicado.");
-		setEditMode(Boolean(isTeacher && (location.state as { startInEdit?: boolean } | null)?.startInEdit));
+		setEditMode(Boolean(canManageContent && (location.state as { startInEdit?: boolean } | null)?.startInEdit));
 	};
 	useEffect(() => {
 		setEditMode(false);
@@ -808,14 +809,14 @@ export function ResourcePage() {
 	const activePopup = editMode ? undefined : resource?.popups.find((popup) => popup.id === activePopupId);
 	const popupBeingEdited = editingPopupId ? resource?.popups.find((popup) => popup.id === editingPopupId) : undefined;
 	const materialBeingEdited = editingMaterialId ? resource?.materials.find((material) => material.id === editingMaterialId) : undefined;
-	const materialEditorOpen = isTeacher && editMode && (materialFormOpen || Boolean(materialBeingEdited));
+	const materialEditorOpen = canManageContent && editMode && (materialFormOpen || Boolean(materialBeingEdited));
 	const currentVideoSrc = editMode
 		? videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || (resource?.videoLocalKey ? videoUrl : "")
 		: videoUrl || resource?.videoUrl || "";
 	const shareTimeValue = new URLSearchParams(location.search).get("t");
 	const sharedVideoTime = shareTimeValue !== null && Number.isFinite(Number(shareTimeValue)) && Number(shareTimeValue) >= 0 ? Number(shareTimeValue) : undefined;
 	const currentVideoIsEmbed = !!currentVideoSrc && toEmbedUrl(currentVideoSrc) !== currentVideoSrc;
-	const canEditPopups = isTeacher && editMode && !currentVideoIsEmbed;
+	const canEditPopups = canManageContent && editMode && !currentVideoIsEmbed;
 	const trimSelection = activeVideoEditor === "duration" ? {
 		start: Number(trimStartInput) || 0,
 		end: trimEndInput ? Number(trimEndInput) : videoDuration,
@@ -847,13 +848,13 @@ export function ResourcePage() {
 		}, Math.max(1, activePopup.dismissAfter ?? 5) * 1000);
 		return () => window.clearTimeout(timeout);
 	}, [activePopup?.id, activePopup?.pauseVideo, activePopup?.dismissAfter]);
-	return <WorkspaceLayout title={isTeacher && editMode
+	return <WorkspaceLayout title={canManageContent && editMode
 		? <span className="resource-title-row"><input className="resource-title-field" form="resource-edit-form" name="title" value={titleInput} aria-label="Nombre del recurso" required onChange={(event) => setTitleInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape") setTitleInput(resource?.title || ""); }} /><select className="resource-visibility-select" form="resource-edit-form" name="visibility" aria-label="Visibilidad del recurso" value={isHiddenInput ? "hidden" : "visible"} onChange={(event) => setIsHiddenInput(event.target.value === "hidden")}><option value="visible">Visible para todos</option><option value="hidden">Oculto para alumnos</option></select></span>
 		: resource?.title || (resource?.isDraft ? "Nuevo recurso" : "Recurso")} backHref={!editMode ? `/profesor/asignaturas/${assignmentId}` : undefined} backLabel={!editMode ? "← Asignatura" : undefined}>
 		{status && <p className="status" role={status.startsWith("No se pudieron guardar los cambios:") ? "alert" : "status"}>{status}</p>}
 		{resource && <>
 			{!editMode && <div className="resource-action-icons">
-				{isTeacher && <button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button>}
+				{canManageContent && <button className="button button-quiet" type="button" onClick={() => setEditMode(true)}>Editar recurso</button>}
 				{canUseQuickNavigation && assignmentId && <FavoriteButton item={resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title)} />}
 				<section className="resource-share">
 				<button className="button button-quiet icon-button resource-share-trigger" type="button" aria-label="Compartir recurso" title="Compartir recurso" aria-haspopup="dialog" aria-expanded={shareDialogOpen} onClick={() => {
@@ -880,7 +881,7 @@ export function ResourcePage() {
 				</dialog>
 				</section>
 			</div>}
-			{isTeacher && editMode ? <section className="resource-editor">
+			{canManageContent && editMode ? <section className="resource-editor">
 				<div className="video-source-controls">
 					<label>Fuente del video<select form="resource-edit-form" value={videoSource} onChange={(event) => { setVideoSource(event.target.value === "url" ? "url" : "file"); setSelectedVideoFile(null); setVideoThumbnailPreview(""); setThumbnailStatus(""); setVideoDuration(0); setActiveVideoEditor(null); }}><option value="file">Archivo de video</option><option value="url">URL de video</option></select></label>
 					{videoSource === "file" ? <label>Seleccionar video<input form="resource-edit-form" name="video" type="file" accept="video/*" onChange={(event) => void handleVideoFileChange(event.target.files?.[0] || null)} required={!resource.videoLocalKey} /></label>
@@ -942,18 +943,18 @@ export function ResourcePage() {
 					: <CustomVideoPlayer key={currentVideoSrc} source={currentVideoSrc} poster={resource.thumbnailUrl || undefined} minimumTime={resource.trimStart || 0} maximumTime={resource.trimEnd || undefined} shouldPause={Boolean(activePopup?.pauseVideo)} videoRef={videoRef} onLoadedMetadata={handleVideoLoadedMetadata} onTimeUpdate={handleVideoTimeUpdate} onSeeking={handleVideoSeeking} onSeeked={handleVideoSeeked}>{popupOverlay}</CustomVideoPlayer>)}
 				{resource.description && <ResourceDescription description={resource.description} materials={resource.materials} onSeek={seekToVideo} />}
 			</>}
-			{(resource.materials.length > 0 || (isTeacher && editMode)) && <section className="unit-block">
+			{(resource.materials.length > 0 || (canManageContent && editMode)) && <section className="unit-block">
 				<h2>Documentos adjuntos</h2>
 				{!materialEditorOpen && resource.materials.map((material) => <div className="material-item" key={material.id}>
 					<div id={`material-row-${material.id}`} className={`material-row${recentlyCreated?.type === "material" && recentlyCreated.id === material.id ? " recently-created" : ""}`}>
 						<MaterialLink material={material} />
-						{isTeacher && editMode && <>
+						{canManageContent && editMode && <>
 							<button className="button button-quiet" type="button" onClick={() => openMaterialEditor(material)}>Editar documento</button>
 							<button className="button button-danger" type="button" onClick={() => void removeMaterial(material.id)}>Eliminar</button>
 						</>}
 					</div>
 				</div>)}
-				{isTeacher && editMode && materialBeingEdited && <form className="material-edit-form" onSubmit={(event) => void saveMaterial(event, materialBeingEdited.id)}>
+				{canManageContent && editMode && materialBeingEdited && <form className="material-edit-form" onSubmit={(event) => void saveMaterial(event, materialBeingEdited.id)}>
 					<label>Nombre del material<input name="title" defaultValue={materialBeingEdited.title} required /></label>
 					<label>Fuente del documento<select value={editingMaterialSource} onChange={(event) => { const source = event.target.value === "url" ? "url" : "file"; setEditingMaterialSource(source); setEditingMaterialFileIsPdf(source === "file" && isPdfMaterial(materialBeingEdited)); }}><option value="file">Archivo local</option><option value="url">URL</option></select></label>
 					{editingMaterialSource === "file" ? <label>Reemplazar archivo (opcional)<input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" onChange={(event) => { const selectedFile = event.target.files?.[0]; setEditingMaterialFileIsPdf(selectedFile ? selectedFile.name.toLocaleLowerCase().endsWith(".pdf") : isPdfMaterial(materialBeingEdited)); }} /></label> : <label>URL del documento<input name="url" type="url" placeholder="https://..." value={editingMaterialUrl} onChange={(event) => setEditingMaterialUrl(event.target.value)} required /></label>}
@@ -961,8 +962,8 @@ export function ResourcePage() {
 					<label>Descripción<input name="description" defaultValue={materialBeingEdited.description || ""} placeholder="Opcional" /></label>
 					<div><button className="button button-primary">Guardar cambios</button><button className="button button-quiet" type="button" onClick={() => setEditingMaterialId("")}>Cancelar</button></div>
 				</form>}
-				{isTeacher && editMode && !materialFormOpen && !materialBeingEdited && <button className="button button-quiet material-add-button" type="button" onClick={() => setMaterialFormOpen(true)}><span aria-hidden="true">+</span> Adjuntar documento</button>}
-				{isTeacher && editMode && materialFormOpen && <form className="material-upload-form" onSubmit={addMaterial}>
+				{canManageContent && editMode && !materialFormOpen && !materialBeingEdited && <button className="button button-quiet material-add-button" type="button" onClick={() => setMaterialFormOpen(true)}><span aria-hidden="true">+</span> Adjuntar documento</button>}
+				{canManageContent && editMode && materialFormOpen && <form className="material-upload-form" onSubmit={addMaterial}>
 					<label>Nombre del material<input name="title" placeholder="Requerido" required /></label>
 					<label>Fuente del documento<select value={materialSource} onChange={(event) => { setMaterialSource(event.target.value === "url" ? "url" : "file"); setMaterialFileIsPdf(false); }}><option value="file">Archivo local</option><option value="url">URL</option></select></label>
 					{materialSource === "file" ? <label>Seleccionar archivo<input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" onChange={(event) => setMaterialFileIsPdf(Boolean(event.target.files?.[0]?.name.toLocaleLowerCase().endsWith(".pdf")))} required /></label> : <label>URL del documento<input name="url" type="url" placeholder="https://..." value={materialUrlInput} onChange={(event) => setMaterialUrlInput(event.target.value)} required /></label>}
@@ -972,11 +973,11 @@ export function ResourcePage() {
 					<button className="button button-quiet" type="button" onClick={() => { setMaterialFormOpen(false); setMaterialSource("file"); setMaterialFileIsPdf(false); setMaterialUrlInput(""); }}>Cancelar</button>
 				</form>}
 			</section>}
-			{isTeacher && !editMode && resource.materials.length > 0 && !currentVideoIsEmbed && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span></article>)}</section>}
-			{!(isTeacher && editMode) && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
-			{isTeacher && editMode && saveError && <p className="resource-save-error" role="alert">{saveError}</p>}
-			{isTeacher && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? "Comprimiendo video..." : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
-			{isTeacher && editMode && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
+			{canManageContent && !editMode && resource.materials.length > 0 && !currentVideoIsEmbed && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span></article>)}</section>}
+			{!(canManageContent && editMode) && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
+			{canManageContent && editMode && saveError && <p className="resource-save-error" role="alert">{saveError}</p>}
+			{canManageContent && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? "Comprimiendo video..." : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
+			{canManageContent && editMode && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
 		</>}
 	</WorkspaceLayout>;
 }

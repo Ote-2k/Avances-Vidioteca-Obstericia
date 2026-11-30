@@ -30,6 +30,7 @@ export function CoursePage() {
 	const navigate = useNavigate();
 	const isTeacher = profile?.role === "profesor";
 	const isStudent = profile?.role === "alumno";
+	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;
 	const load = async () => {
 		if (!assignmentId || !profile) return;
@@ -164,17 +165,17 @@ export function CoursePage() {
 			return updated;
 		});
 	}
-	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && canUseQuickNavigation ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={isTeacher ? "/profesor" : "/alumno"} backLabel={isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
+	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && canUseQuickNavigation ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={profile?.role === "admin" ? "/admin" : isTeacher ? "/profesor" : "/alumno"} backLabel={profile?.role === "admin" ? "← Administración" : isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
 		{status && <p className="status" role="status">{status}</p>}
 		{course && <>
 			{course.description && <p className="course-description">{course.description}</p>}
-			{isTeacher && <div className="course-mode-actions">
+			{canManageContent && <div className="course-mode-actions">
 				<button className="button button-quiet" type="button" aria-pressed={editMode} onClick={() => setEditMode((enabled) => !enabled)}>{editMode ? "Finalizar edición" : "Editar contenido"}</button>
 			</div>}
-			{isTeacher && editMode && <div className="unit-add-actions">
+			{canManageContent && editMode && <div className="unit-add-actions">
 				<button className="button button-primary" type="button" onClick={() => { setNewUnit(""); setUnitError(""); setUnitDialogOpen(true); }}>+ Agregar unidad</button>
 			</div>}
-			{isTeacher && <dialog ref={unitDialogRef} className="resource-share-dialog" aria-labelledby="add-unit-title" onClose={() => setUnitDialogOpen(false)} onCancel={() => setUnitDialogOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setUnitDialogOpen(false); }}>
+			{canManageContent && <dialog ref={unitDialogRef} className="resource-share-dialog" aria-labelledby="add-unit-title" onClose={() => setUnitDialogOpen(false)} onCancel={() => setUnitDialogOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setUnitDialogOpen(false); }}>
 				<div className="resource-share-dialog-header">
 					<h2 id="add-unit-title">Agregar unidad</h2>
 					<button className="button button-quiet" type="button" aria-label="Cerrar" onClick={() => setUnitDialogOpen(false)}>×</button>
@@ -200,23 +201,23 @@ export function CoursePage() {
 						</button></h2>
 						<span>{unitResources.length} recursos</span>
 						{canUseQuickNavigation && <FavoriteButton item={unitNavigationItem(course.id, course.title, unit.id, unit.name)} />}
-						{isTeacher && editMode && unit.id !== "unidad-principal" && <button className="button button-danger" type="button" onClick={() => void removeUnit(unit.id)}>Eliminar unidad</button>}
+						{canManageContent && editMode && unit.id !== "unidad-principal" && <button className="button button-danger" type="button" onClick={() => void removeUnit(unit.id)}>Eliminar unidad</button>}
 					</header>
 					<div id={`unit-resources-${unit.id}`} hidden={isUnitCollapsed}>{!isUnitCollapsed && <div className="resource-grid">{unitResources.map((resource) => <article className="resource-card" key={resource.id}>
 						<Link to={`/profesor/asignaturas/${assignmentId}/recursos/${resource.id}`}>
 							<div className={`resource-card-thumbnail${resource.thumbnailUrl ? "" : " has-no-thumbnail"}`}>{resource.thumbnailUrl && <img src={resource.thumbnailUrl} alt="" />}</div>
 							<div className="resource-card-info"><h3>{resource.title}</h3>{resource.description && <p className="resource-card-description">{resource.description}</p>}{resource.duration && <small>{resource.duration}</small>}</div>
 						</Link>
-						{isTeacher && editMode && <button className="button button-danger" onClick={() => void removeResource(resource.id, resource.title)}>Eliminar</button>}
+						{canManageContent && editMode && <button className="button button-danger" type="button" onClick={() => void removeResource(resource.id, resource.title)}>Eliminar</button>}
 					</article>)}
-					{isTeacher && editMode && <button className="resource-card-add" type="button" aria-label={`Agregar recurso en ${unit.name}`} title={`Agregar recurso en ${unit.name}`} disabled={creatingResourceUnitId !== null} onClick={() => void createNewResource(unit)}>
+					{canManageContent && editMode && <button className="resource-card-add" type="button" aria-label={`Agregar recurso en ${unit.name}`} title={`Agregar recurso en ${unit.name}`} disabled={creatingResourceUnitId !== null} onClick={() => void createNewResource(unit)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 						<span>{creatingResourceUnitId === unit.id ? "Creando recurso..." : "Agregar recurso"}</span>
 					</button>}
 					</div>}</div>
 				</section>;
 			})}
-			{!course.resources.length && !(isTeacher && editMode) && <p className="empty-state">Todavía no hay recursos disponibles.</p>}
+			{!course.resources.length && !(canManageContent && editMode) && <p className="empty-state">Todavía no hay recursos disponibles.</p>}
 			<section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={course.comments} profile={profile} onReply={replyToCourseComment} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>
 		</>}
 	</WorkspaceLayout>;

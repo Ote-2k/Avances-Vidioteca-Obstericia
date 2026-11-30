@@ -45,10 +45,10 @@ La configuración de cliente de Firebase en `Frontend/src/firebase.ts` incluye i
 
 ```text
 usuarios/{uid}
-	role: "profesor" | "alumno"
+	role: "profesor" | "alumno" | "admin"
 
 asignaturas/{assignmentId}
-	ownerUid, published
+	ownerUid, professorUids[], published
 	estudiantesInscritos: [campo heredado, ya no controla el acceso]
 	course: { title, description, coverUrl, units[] }
 	comments: { course: [], [resourceId]: [] }
@@ -59,7 +59,7 @@ asignaturas/{assignmentId}/recursos/{resourceId}
 	trimStart, trimEnd
 ```
 
-El `uid` lo entrega Authentication. `ownerUid` relaciona la asignatura con el profesor propietario. `unitId` relaciona cada recurso con una unidad. `isDraft` evita mostrar recursos que el profesor aún no terminó y `isHidden` permite ocultar recursos ya creados.
+El `uid` lo entrega Authentication. `professorUids` contiene todos los profesores asignados; `ownerUid` conserva el profesor principal para compatibilidad con asignaturas antiguas. `unitId` relaciona cada recurso con una unidad. `isDraft` evita mostrar recursos que los profesores aún no terminaron y `isHidden` permite ocultar recursos ya creados.
 
 ## Login y separación de roles
 
@@ -77,7 +77,7 @@ Los alumnos pueden crear su cuenta desde `/registro`; las reglas solo permiten q
 
 Las vistas React actualizan su estado con hooks y persisten operaciones mediante `Frontend/src/services/courses.ts`. Los comentarios y respuestas se agregan con `arrayUnion` para evitar que dos envíos simultáneos sobrescriban el hilo.
 
-Las consultas se filtran por `ownerUid` para profesores. Los alumnos pueden ver todas las asignaturas publicadas, sin depender de una lista de matrícula; la misma regla se aplica al abrir enlaces directos. Los alumnos reciben solo recursos visibles de esas asignaturas; los borradores y recursos ocultos tampoco se muestran. El campo heredado `estudiantesInscritos` se conserva en documentos existentes, pero ya no determina el acceso.
+Las consultas de profesores combinan `ownerUid` con `professorUids` para incluir asignaturas antiguas y asignaturas compartidas; todos los profesores asignados pueden acceder y editar su contenido. Administración puede gestionar todas las asignaturas. Los alumnos pueden ver todas las asignaturas publicadas, sin depender de una lista de matrícula; la misma regla se aplica al abrir enlaces directos. Los alumnos reciben solo recursos visibles de esas asignaturas; los borradores y recursos ocultos tampoco se muestran. El campo heredado `estudiantesInscritos` se conserva en documentos existentes, pero ya no determina el acceso.
 
 ## Comentarios
 

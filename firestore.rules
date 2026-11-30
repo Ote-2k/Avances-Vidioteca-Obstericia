@@ -18,9 +18,11 @@ service cloud.firestore {
         && (role != 'alumno' || studentEmailAllowed(request.auth.token.email));
     }
 
-    function teacherOwns(assignmentId) {
+    function teacherCanManage(assignmentId) {
+      let assignment = get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data;
       return roleIs('profesor')
-        && get(/databases/$(database)/documents/asignaturas/$(assignmentId)).data.ownerUid == request.auth.uid;
+        && (assignment.get('ownerUid', '') == request.auth.uid
+          || request.auth.uid in assignment.get('professorUids', []));
     }
 
     function ownsQuickNavigation(userId) {
@@ -95,27 +97,35 @@ service cloud.firestore {
 
     match /asignaturas/{assignmentId} {
       // Los alumnos pueden consultar todas las asignaturas publicadas.
-      allow get: if (resource == null && roleIs('profesor'))
-        || (roleIs('profesor') && resource.data.ownerUid == request.auth.uid)
+      allow get: if roleIs('admin')
+        || (resource == null && roleIs('profesor'))
+        || (roleIs('profesor')
+          && (resource.data.get('ownerUid', '') == request.auth.uid
+            || request.auth.uid in resource.data.get('professorUids', [])))
         || studentCanRead(assignmentId);
-      allow list: if (roleIs('profesor') && resource.data.ownerUid == request.auth.uid)
+      allow list: if roleIs('admin')
+        || (roleIs('profesor')
+          && (resource.data.get('ownerUid', '') == request.auth.uid
+            || request.auth.uid in resource.data.get('professorUids', [])))
         || (roleIs('alumno')
           && resource.data.published == true);
-      allow create: if roleIs('profesor')
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.published is bool;
-      allow update: if roleIs('profesor')
-          && resource.data.ownerUid == request.auth.uid
-          && request.resource.data.ownerUid == resource.data.ownerUid
+      allow create: if roleIs('admin')
+        || (roleIs('profesor')
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.published is bool);
+      allow update: if roleIs('admin')
+        || (roleIs('profesor')
+          && teacherCanManage(assignmentId)
+          && request.resource.data.ownerUid == resource.data.ownerUid)
         || (roleIs('alumno') && resource.data.published == true && onlyAppendedCourseComment());
-      allow delete: if roleIs('profesor') && resource.data.ownerUid == request.auth.uid;
+      allow delete: if roleIs('admin') || (roleIs('profesor') && teacherCanManage(assignmentId));
 
       match /recursos/{resourceId} {
-        // El alumno lee recursos visibles de asignaturas publicadas; solo el profesor propietario puede editarlos.
-        allow read: if teacherOwns(assignmentId)
+        // Los profesores asignados administran el contenido de la asignatura.
+        allow read: if roleIs('admin') || teacherCanManage(assignmentId)
           || (studentCanRead(assignmentId) && resource.data.isHidden == false);
-        allow create, delete: if teacherOwns(assignmentId);
-        allow update: if teacherOwns(assignmentId)
+        allow create, delete: if roleIs('admin') || teacherCanManage(assignmentId);
+        allow update: if roleIs('admin') || teacherCanManage(assignmentId)
           || (studentCanRead(assignmentId)
             && resource.data.isHidden == false
             && onlyAppendedResourceComment());
