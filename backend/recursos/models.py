@@ -111,6 +111,118 @@ class Popup(models.Model):
         return f"{self.title} ({self.timestamp}s)"
 
 
+class Favorito(models.Model):
+    """Referencia guardada por una persona a contenido educativo."""
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        verbose_name="usuario",
+    )
+    asignatura = models.ForeignKey(
+        "contenido.Asignatura",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="asignatura",
+    )
+    unidad = models.ForeignKey(
+        "contenido.Unidad",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="unidad",
+    )
+    recurso = models.ForeignKey(
+        "recursos.Recurso",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="recurso",
+    )
+    saved_at = models.DateTimeField("fecha guardado", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-saved_at", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("usuario", "asignatura"),
+                name="uniq_fav_user_assignment",
+            ),
+            models.UniqueConstraint(
+                fields=("usuario", "unidad"),
+                name="uniq_fav_user_unit",
+            ),
+            models.UniqueConstraint(
+                fields=("usuario", "recurso"),
+                name="uniq_fav_user_resource",
+            ),
+        )
+        verbose_name = "favorito"
+        verbose_name_plural = "favoritos"
+
+    @property
+    def type(self):
+        if self.asignatura_id is not None:
+            return "asignatura"
+        if self.unidad_id is not None:
+            return "unidad"
+        return "recurso"
+
+    @property
+    def target_id(self):
+        if self.asignatura_id is not None:
+            return self.asignatura_id
+        if self.unidad_id is not None:
+            return self.unidad_id
+        return self.recurso_id
+
+    @property
+    def assignment(self):
+        if self.asignatura_id is not None:
+            return self.asignatura
+        if self.unidad_id is not None:
+            return self.unidad.asignatura
+        return self.recurso.unidad.asignatura
+
+    @property
+    def assignment_id(self):
+        return self.assignment.pk
+
+    @property
+    def assignment_title(self):
+        return self.assignment.title
+
+    @property
+    def title(self):
+        if self.asignatura_id is not None:
+            return self.asignatura.title
+        if self.unidad_id is not None:
+            return self.unidad.name
+        return self.recurso.title
+
+    @property
+    def href(self):
+        if self.asignatura_id is not None:
+            return f"/profesor/asignaturas/{self.asignatura_id}"
+        if self.unidad_id is not None:
+            return (
+                f"/profesor/asignaturas/{self.unidad.asignatura_id}"
+                f"#unit-{self.unidad_id}"
+            )
+        return (
+            f"/profesor/asignaturas/{self.recurso.unidad.asignatura_id}"
+            f"/recursos/{self.recurso_id}"
+        )
+
+    def __str__(self):
+        return f"{self.usuario}: {self.title}"
+
+
 class Comentario(models.Model):
     """Comentario de un usuario sobre un recurso, con respuestas opcionales."""
 

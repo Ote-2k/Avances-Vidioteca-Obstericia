@@ -1,13 +1,16 @@
 """Vistas de la API para recursos, documentos y comentarios."""
 
+from django.db.models import Q
 from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.mixins import CreateModelMixin, DestroyModelMixin, ListModelMixin
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.serializers import ListSerializer
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from usuarios.models import User
 
-from .models import Comentario, Documento, Popup, Recurso
+from .models import Comentario, Documento, Favorito, Popup, Recurso
 from .permissions import (
     CanManageResource,
     CanManageResourceComment,
@@ -17,6 +20,7 @@ from .permissions import (
 from .serializers import (
     ComentarioSerializer,
     DocumentoSerializer,
+    FavoritoSerializer,
     PopupSerializer,
     RecursoSerializer,
 )
@@ -85,6 +89,47 @@ class PopupViewSet(ModelViewSet):
             "recurso__unidad__asignatura",
             "material",
         )
+
+
+class FavoritoViewSet(
+    ListModelMixin,
+    CreateModelMixin,
+    DestroyModelMixin,
+    GenericViewSet,
+):
+    """Lista, guarda y elimina favoritos de la sesión autenticada."""
+
+    serializer_class = FavoritoSerializer
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        user = self.request.user
+        favorites = Favorito.objects.filter(usuario=user).select_related(
+            "asignatura",
+            "unidad__asignatura",
+            "recurso__unidad__asignatura",
+        )
+        if self.action != "list":
+            return favorites
+        if user.role == User.Role.ADMIN:
+            return favorites
+        if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
+            return favorites.filter(
+                Q(asignatura__owner=user)
+                | Q(unidad__asignatura__owner=user)
+                | Q(recurso__unidad__asignatura__owner=user)
+            )
+        if user.role == User.Role.ALUMNO:
+            return favorites.filter(
+                Q(asignatura__published=True)
+                | Q(unidad__asignatura__published=True)
+                | Q(
+                    recurso__unidad__asignatura__published=True,
+                    recurso__is_hidden=False,
+                    recurso__is_draft=False,
+                )
+            )
+        return favorites.none()
 
 
 class DocumentoViewSet(ModelViewSet):

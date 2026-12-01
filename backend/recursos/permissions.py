@@ -5,20 +5,37 @@ from rest_framework.permissions import BasePermission, SAFE_METHODS
 from usuarios.models import User
 
 
-def can_access_resource(user, resource):
-    """Indica si el usuario puede acceder al recurso según rol y visibilidad."""
-    assignment = resource.unidad.asignatura
+def can_access_assignment(user, assignment):
+    """Indica si el usuario puede acceder a la asignatura."""
     if user.role == User.Role.ADMIN:
         return True
     if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
         return assignment.owner_id == user.pk
     if user.role == User.Role.ALUMNO:
+        return assignment.published
+    return False
+
+
+def can_access_unit(user, unit):
+    """Indica si el usuario puede acceder a la unidad de su asignatura."""
+    return can_access_assignment(user, unit.asignatura)
+
+
+def can_access_resource(user, resource):
+    """Indica si el usuario puede acceder al recurso según rol y visibilidad."""
+    assignment = resource.unidad.asignatura
+    if not can_access_assignment(user, assignment):
+        return False
+    if user.role == User.Role.ALUMNO:
         return (
-            assignment.published
-            and not resource.is_hidden
+            not resource.is_hidden
             and not resource.is_draft
         )
-    return False
+    return user.role in (
+        User.Role.PROFESOR,
+        User.Role.PROFESOR_AREA,
+        User.Role.ADMIN,
+    )
 
 
 class CanManageResource(BasePermission):

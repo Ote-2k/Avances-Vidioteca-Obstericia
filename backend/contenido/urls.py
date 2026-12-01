@@ -8,6 +8,7 @@ from usuarios.views import UserListViewSet
 from recursos.views import (
     ComentarioViewSet,
     DocumentoViewSet,
+    FavoritoViewSet,
     PopupViewSet,
     RecursoViewSet,
 )
@@ -17,6 +18,7 @@ router.register("asignaturas", AsignaturaViewSet, basename="asignatura")
 router.register("usuarios", UserListViewSet, basename="user")
 router.register("recursos", RecursoViewSet, basename="recurso")
 router.register("popups", PopupViewSet, basename="popup")
+router.register("favoritos", FavoritoViewSet, basename="favorito")
 router.register("documentos", DocumentoViewSet, basename="documento")
 router.register("comentarios", ComentarioViewSet, basename="comentario")
 

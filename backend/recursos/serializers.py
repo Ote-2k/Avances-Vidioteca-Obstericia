@@ -4,10 +4,11 @@ import math
 
 from rest_framework import serializers
 
-from contenido.models import Unidad
+from contenido.models import Asignatura, Unidad
 from usuarios.models import User
 
-from .models import Comentario, Documento, Popup, Recurso
+from .models import Comentario, Documento, Favorito, Popup, Recurso
+from .permissions import can_access_assignment, can_access_resource, can_access_unit
 
 
 class DocumentoSerializer(serializers.ModelSerializer):
@@ -173,6 +174,61 @@ class PopupSerializer(serializers.ModelSerializer):
                 {"timestamp": "El tiempo de aparición se solapa con otro pop-up del recurso."}
             )
         return attrs
+
+
+class FavoritoSerializer(serializers.Serializer):
+    """Valida favoritos y presenta metadatos obtenidos del contenido real."""
+
+    id = serializers.IntegerField(read_only=True)
+    type = serializers.ChoiceField(
+        choices=("asignatura", "unidad", "recurso"),
+    )
+    target_id = serializers.IntegerField(min_value=1)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_title = serializers.CharField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    href = serializers.CharField(read_only=True)
+    saved_at = serializers.DateTimeField(read_only=True)
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        target_type = attrs["type"]
+        target_id = attrs["target_id"]
+
+        if target_type == "asignatura":
+            target = Asignatura.objects.filter(pk=target_id).first()
+            can_access = target and can_access_assignment(user, target)
+            target_field = "asignatura"
+        elif target_type == "unidad":
+            target = Unidad.objects.select_related("asignatura").filter(
+                pk=target_id,
+            ).first()
+            can_access = target and can_access_unit(user, target)
+            target_field = "unidad"
+        else:
+            target = Recurso.objects.select_related(
+                "unidad__asignatura",
+            ).filter(pk=target_id).first()
+            can_access = target and can_access_resource(user, target)
+            target_field = "recurso"
+
+        if not can_access:
+            raise serializers.ValidationError(
+                {"target_id": "El contenido no existe o no está disponible."}
+            )
+
+        attrs["target"] = target
+        attrs["target_field"] = target_field
+        return attrs
+
+    def create(self, validated_data):
+        target = validated_data["target"]
+        target_field = validated_data["target_field"]
+        favorite, _ = Favorito.objects.get_or_create(
+            usuario=self.context["request"].user,
+            **{target_field: target},
+        )
+        return favorite
 
 
 class ComentarioSerializer(serializers.ModelSerializer):

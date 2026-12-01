@@ -6,7 +6,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from contenido.models import Asignatura, Unidad
-from recursos.models import Comentario, Documento, Popup, Recurso
+from recursos.models import Comentario, Documento, Favorito, Popup, Recurso
 from usuarios.models import User
 
 
@@ -189,6 +189,7 @@ class RecursoApiTests(TestCase):
         self.assertIn("recursos", response.data)
         self.assertIn("documentos", response.data)
         self.assertIn("comentarios", response.data)
+        self.assertIn("favoritos", response.data)
 
     def test_student_lists_visible_resources_from_all_published_assignments(self):
         self.client.force_authenticate(self.student)
@@ -243,6 +244,149 @@ class RecursoApiTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
+    def test_student_can_favorite_assignment_unit_and_resource(self):
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+        targets = (
+            ("asignatura", self.assignment.pk, self.assignment.title),
+            ("unidad", self.unit.pk, self.unit.name),
+            ("recurso", self.resource.pk, self.resource.title),
+        )
+
+        for target_type, target_id, title in targets:
+            with self.subTest(target_type=target_type):
+                response = self.client.post(
+                    favorite_url,
+                    {"type": target_type, "target_id": target_id},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.data["type"], target_type)
+                self.assertEqual(response.data["target_id"], target_id)
+                self.assertEqual(response.data["assignment_id"], self.assignment.pk)
+                self.assertEqual(response.data["assignment_title"], self.assignment.title)
+                self.assertEqual(response.data["title"], title)
+                self.assertTrue(response.data["href"].startswith("/profesor/asignaturas/"))
+                self.assertTrue(response.data["saved_at"])
+
+    def test_favorite_creation_is_idempotent_for_the_same_user_and_target(self):
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+        payload = {"type": "asignatura", "target_id": self.assignment.pk}
+
+        first_response = self.client.post(favorite_url, payload, format="json")
+        second_response = self.client.post(favorite_url, payload, format="json")
+
+        self.assertEqual(first_response.status_code, 201)
+        self.assertEqual(second_response.status_code, 201)
+        self.assertEqual(first_response.data["id"], second_response.data["id"])
+        self.assertEqual(Favorito.objects.filter(usuario=self.student).count(), 1)
+
+    def test_favorite_list_is_scoped_to_the_authenticated_user(self):
+        other_student = User.objects.create_user(
+            email="otra.alumna@example.com",
+            password="test-password",
+            role=User.Role.ALUMNO,
+        )
+        student_favorite = Favorito.objects.create(
+            usuario=self.student,
+            asignatura=self.assignment,
+        )
+        Favorito.objects.create(
+            usuario=other_student,
+            asignatura=self.assignment,
+        )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [student_favorite.pk])
+
+    def test_student_cannot_favorite_unpublished_or_hidden_content(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+
+        unpublished_response = self.client.post(
+            favorite_url,
+            {"type": "asignatura", "target_id": unpublished.pk},
+            format="json",
+        )
+        hidden_response = self.client.post(
+            favorite_url,
+            {"type": "recurso", "target_id": self.hidden_resource.pk},
+            format="json",
+        )
+        draft_response = self.client.post(
+            favorite_url,
+            {"type": "recurso", "target_id": self.draft_resource.pk},
+            format="json",
+        )
+
+        self.assertEqual(unpublished_response.status_code, 400)
+        self.assertEqual(hidden_response.status_code, 400)
+        self.assertEqual(draft_response.status_code, 400)
+
+    def test_student_favorite_list_hides_content_that_became_unavailable(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        Favorito.objects.create(usuario=self.student, asignatura=unpublished)
+        Favorito.objects.create(usuario=self.student, recurso=self.hidden_resource)
+        Favorito.objects.create(usuario=self.student, recurso=self.draft_resource)
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_professor_cannot_favorite_another_professors_content(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("favorito-list"),
+            {"type": "recurso", "target_id": self.foreign_resource.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_only_favorite_owner_can_delete_it(self):
+        favorite = Favorito.objects.create(
+            usuario=self.student,
+            asignatura=self.assignment,
+        )
+        other_student = User.objects.create_user(
+            email="otra.alumna@example.com",
+            password="test-password",
+            role=User.Role.ALUMNO,
+        )
+        favorite_url = reverse("favorito-detail", args=(favorite.pk,))
+        self.client.force_authenticate(other_student)
+
+        forbidden_response = self.client.delete(favorite_url)
+        self.assertEqual(forbidden_response.status_code, 404)
+        self.assertTrue(Favorito.objects.filter(pk=favorite.pk).exists())
+
+        self.client.force_authenticate(self.student)
+        delete_response = self.client.delete(favorite_url)
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(Favorito.objects.filter(pk=favorite.pk).exists())
+
+    def test_anonymous_user_cannot_access_favorites(self):
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 403)
 
     def test_professor_can_create_popup_with_interruptive_or_passive_behavior(self):
         self.client.force_authenticate(self.professor)

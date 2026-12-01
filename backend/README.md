@@ -153,6 +153,14 @@ La API registra estos endpoints en el API Root:
   publicadas; los ocultos y borradores siguen restringidos. El listado permite
   filtrar por asignatura con `?asignatura={id}` o por unidad con `?unidad={id}`;
   los filtros respetan los permisos y la visibilidad del usuario.
+- `/api/popups/`: permite listar y gestionar los pop-ups de los recursos
+  accesibles; se puede filtrar por recurso con `?recurso={id}`. Los profesores
+  propietarios y `admin` pueden modificarlos. La API valida duración, posición,
+  asociación del material y solapamientos temporales.
+- `/api/favoritos/`: permite listar, guardar y eliminar favoritos de asignaturas,
+  unidades y recursos. Cada usuario solo consulta y elimina los suyos; la API
+  comprueba que el contenido esté disponible para su rol y genera los títulos y
+  enlaces desde los datos guardados.
 - `/api/documentos/`: gestión de archivos y enlaces de apoyo asociados a un
   recurso accesible; la edición corresponde al profesor propietario o al rol
   `admin`.
