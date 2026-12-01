@@ -1,7 +1,9 @@
 """Vistas de la API para recursos, documentos y comentarios."""
 
-from rest_framework.viewsets import ModelViewSet
+from django_filters import rest_framework as filters
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.serializers import ListSerializer
+from rest_framework.viewsets import ModelViewSet
 
 from usuarios.models import User
 
@@ -32,11 +34,24 @@ def visible_resources_for(user):
     return resources.none()
 
 
+class RecursoFilter(filters.FilterSet):
+    """Filtra recursos accesibles por asignatura o unidad."""
+
+    asignatura = filters.NumberFilter(field_name="unidad__asignatura_id")
+    unidad = filters.NumberFilter(field_name="unidad_id")
+
+    class Meta:
+        model = Recurso
+        fields = ("asignatura", "unidad")
+
+
 class RecursoViewSet(ModelViewSet):
     """Expone el CRUD de recursos dentro de asignaturas accesibles."""
 
     serializer_class = RecursoSerializer
     permission_classes = (CanManageResource,)
+    filter_backends = (DjangoFilterBackend,)
+    filterset_class = RecursoFilter
 
     def get_queryset(self):
         if not self.request.user.is_authenticated:

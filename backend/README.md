@@ -150,7 +150,9 @@ La API registra estos endpoints en el API Root:
 - `/api/recursos/`: profesores y profesores de área pueden crear y gestionar
   recursos de sus propias asignaturas; el rol `admin` puede gestionar todos.
   Los alumnos pueden consultar los recursos visibles de todas las asignaturas
-  publicadas; los ocultos y borradores siguen restringidos.
+  publicadas; los ocultos y borradores siguen restringidos. El listado permite
+  filtrar por asignatura con `?asignatura={id}` o por unidad con `?unidad={id}`;
+  los filtros respetan los permisos y la visibilidad del usuario.
 - `/api/documentos/`: gestión de archivos y enlaces de apoyo asociados a un
   recurso accesible; la edición corresponde al profesor propietario o al rol
   `admin`.

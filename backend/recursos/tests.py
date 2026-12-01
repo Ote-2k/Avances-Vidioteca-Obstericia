@@ -201,6 +201,49 @@ class RecursoApiTests(TestCase):
             [self.resource.pk, self.foreign_resource.pk],
         )
 
+    def test_student_can_filter_resources_by_assignment(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": self.assignment.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [self.resource.pk])
+
+    def test_student_can_filter_resources_by_unit_without_hidden_or_drafts(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"unidad": self.unit.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [self.resource.pk])
+
+    def test_professor_filter_cannot_expose_another_professors_resources(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": self.other_assignment.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_resource_filter_rejects_non_numeric_ids(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": "no-es-un-id"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_teacher_cannot_manage_another_teachers_resources(self):
         self.client.force_authenticate(self.professor)
 
