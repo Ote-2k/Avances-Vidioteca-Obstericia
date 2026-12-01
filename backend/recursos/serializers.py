@@ -1,11 +1,13 @@
 """Serializadores de recursos audiovisuales, documentos y comentarios."""
 
+import math
+
 from rest_framework import serializers
 
 from contenido.models import Unidad
 from usuarios.models import User
 
-from .models import Comentario, Documento, Recurso
+from .models import Comentario, Documento, Popup, Recurso
 
 
 class DocumentoSerializer(serializers.ModelSerializer):
@@ -35,6 +37,140 @@ class DocumentoSerializer(serializers.ModelSerializer):
         if archivo and url:
             raise serializers.ValidationError(
                 {"url": "Usa un archivo adjunto o un enlace externo, no ambos."}
+            )
+        return attrs
+
+
+def popup_intervals_overlap(first, second):
+    first_duration = 0 if first.pause_video else first.dismiss_after or 5
+    second_duration = 0 if second.pause_video else second.dismiss_after or 5
+    first_end = first.timestamp + first_duration
+    second_end = second.timestamp + second_duration
+    if first_duration == 0 and second_duration == 0:
+        return first.timestamp == second.timestamp
+    if first_duration == 0:
+        return second.timestamp <= first.timestamp < second_end
+    if second_duration == 0:
+        return first.timestamp <= second.timestamp < first_end
+    return first.timestamp < second_end and second.timestamp < first_end
+
+
+class PopupSerializer(serializers.ModelSerializer):
+    """Representa pop-ups y valida tiempos, posición y material asociado."""
+
+    recurso = serializers.PrimaryKeyRelatedField(queryset=Recurso.objects.all())
+    material = serializers.PrimaryKeyRelatedField(
+        queryset=Documento.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Popup
+        fields = (
+            "id",
+            "recurso",
+            "title",
+            "message",
+            "timestamp",
+            "pause_video",
+            "dismiss_after",
+            "x",
+            "y",
+            "material",
+        )
+        read_only_fields = ("id",)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            resources = Recurso.objects.none()
+        elif user.role == User.Role.ADMIN:
+            resources = Recurso.objects.all()
+        elif user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
+            resources = Recurso.objects.filter(unidad__asignatura__owner=user)
+        elif user.role == User.Role.ALUMNO:
+            resources = Recurso.objects.filter(
+                unidad__asignatura__published=True,
+                is_hidden=False,
+                is_draft=False,
+            )
+        else:
+            resources = Recurso.objects.none()
+
+        fields["recurso"].queryset = resources
+        fields["material"].queryset = Documento.objects.filter(recurso__in=resources)
+        if self.instance:
+            fields["recurso"].read_only = True
+        return fields
+
+    def validate(self, attrs):
+        popup_resource = attrs.get(
+            "recurso",
+            getattr(self.instance, "recurso", None),
+        )
+        material = attrs.get(
+            "material",
+            getattr(self.instance, "material", None),
+        )
+        if material and material.recurso_id != popup_resource.pk:
+            raise serializers.ValidationError(
+                {"material": "El material debe pertenecer al mismo recurso."}
+            )
+
+        timestamp = attrs.get(
+            "timestamp",
+            getattr(self.instance, "timestamp", None),
+        )
+        if timestamp is None or not math.isfinite(timestamp) or timestamp < 0:
+            raise serializers.ValidationError(
+                {"timestamp": "El segundo de aparición debe ser un valor finito igual o mayor que 0."}
+            )
+
+        pause_video = attrs.get(
+            "pause_video",
+            getattr(self.instance, "pause_video", False),
+        )
+        dismiss_after = attrs.get(
+            "dismiss_after",
+            getattr(self.instance, "dismiss_after", 5),
+        )
+        if pause_video:
+            dismiss_after = None
+        else:
+            if dismiss_after is None:
+                dismiss_after = 5
+            if not 1 <= dismiss_after <= 60:
+                raise serializers.ValidationError(
+                    {"dismiss_after": "El cierre automático debe estar entre 1 y 60 segundos."}
+                )
+        attrs["dismiss_after"] = dismiss_after
+
+        x = attrs.get("x", getattr(self.instance, "x", 72))
+        y = attrs.get("y", getattr(self.instance, "y", 58))
+        if not math.isfinite(x) or not 0 <= x <= 100:
+            raise serializers.ValidationError(
+                {"x": "La posición horizontal debe estar entre 0 y 100."}
+            )
+        if not math.isfinite(y) or not 0 <= y <= 100:
+            raise serializers.ValidationError(
+                {"y": "La posición vertical debe estar entre 0 y 100."}
+            )
+
+        other_popups = Popup.objects.filter(recurso=popup_resource)
+        if self.instance:
+            other_popups = other_popups.exclude(pk=self.instance.pk)
+        candidate = Popup(
+            recurso=popup_resource,
+            timestamp=timestamp,
+            pause_video=pause_video,
+            dismiss_after=dismiss_after,
+        )
+        if any(popup_intervals_overlap(candidate, other) for other in other_popups):
+            raise serializers.ValidationError(
+                {"timestamp": "El tiempo de aparición se solapa con otro pop-up del recurso."}
             )
         return attrs
 

@@ -7,13 +7,19 @@ from rest_framework.viewsets import ModelViewSet
 
 from usuarios.models import User
 
-from .models import Comentario, Documento, Recurso
+from .models import Comentario, Documento, Popup, Recurso
 from .permissions import (
     CanManageResource,
     CanManageResourceComment,
     CanManageResourceDocument,
+    CanManageResourcePopup,
 )
-from .serializers import ComentarioSerializer, DocumentoSerializer, RecursoSerializer
+from .serializers import (
+    ComentarioSerializer,
+    DocumentoSerializer,
+    PopupSerializer,
+    RecursoSerializer,
+)
 
 
 def visible_resources_for(user):
@@ -60,6 +66,25 @@ class RecursoViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(creador=self.request.user)
+
+
+class PopupViewSet(ModelViewSet):
+    """Gestiona pop-ups dentro de los recursos accesibles."""
+
+    serializer_class = PopupSerializer
+    permission_classes = (CanManageResourcePopup,)
+    filter_backends = (DjangoFilterBackend,)
+    filterset_fields = ("recurso",)
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Popup.objects.none()
+        return Popup.objects.filter(
+            recurso__in=visible_resources_for(self.request.user),
+        ).select_related(
+            "recurso__unidad__asignatura",
+            "material",
+        )
 
 
 class DocumentoViewSet(ModelViewSet):

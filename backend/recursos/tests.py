@@ -6,7 +6,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from contenido.models import Asignatura, Unidad
-from recursos.models import Comentario, Documento, Recurso
+from recursos.models import Comentario, Documento, Popup, Recurso
 from usuarios.models import User
 
 
@@ -240,6 +240,181 @@ class RecursoApiTests(TestCase):
         response = self.client.get(
             reverse("recurso-list"),
             {"asignatura": "no-es-un-id"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_professor_can_create_popup_with_interruptive_or_passive_behavior(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+
+        passive_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Aviso",
+                "message": "Revisa este material",
+                "timestamp": 10,
+                "pause_video": False,
+                "dismiss_after": 5,
+            },
+            format="json",
+        )
+        interruptive_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Pregunta",
+                "message": "Pausa para revisar",
+                "timestamp": 20,
+                "pause_video": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(passive_response.status_code, 201)
+        self.assertEqual(passive_response.data["dismiss_after"], 5)
+        self.assertEqual(interruptive_response.status_code, 201)
+        self.assertIsNone(interruptive_response.data["dismiss_after"])
+
+    def test_student_lists_only_popups_for_visible_resources(self):
+        visible_popup = Popup.objects.create(
+            recurso=self.resource,
+            title="Visible",
+            message="Aviso visible",
+            timestamp=10,
+        )
+        for resource in (self.hidden_resource, self.draft_resource):
+            Popup.objects.create(
+                recurso=resource,
+                title=f"Pop-up {resource.title}",
+                message="Aviso",
+                timestamp=10,
+            )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("popup-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(
+            [item["id"] for item in response.data],
+            [visible_popup.pk],
+        )
+
+    def test_student_cannot_create_popup(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.resource.pk,
+                "title": "No autorizado",
+                "message": "No autorizado",
+                "timestamp": 10,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_professor_cannot_create_popup_for_another_professors_resource(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.foreign_resource.pk,
+                "title": "No autorizado",
+                "message": "No autorizado",
+                "timestamp": 10,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_popup_rejects_invalid_dismiss_duration_and_coordinates(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+        payload = {
+            "recurso": self.resource.pk,
+            "title": "Aviso",
+            "message": "Revisa este material",
+            "timestamp": 10,
+            "pause_video": False,
+            "dismiss_after": 61,
+        }
+
+        duration_response = self.client.post(popup_url, payload, format="json")
+        payload["dismiss_after"] = 5
+        payload["x"] = 101
+        position_response = self.client.post(popup_url, payload, format="json")
+
+        self.assertEqual(duration_response.status_code, 400)
+        self.assertEqual(position_response.status_code, 400)
+
+    def test_popup_rejects_overlapping_times_and_allows_self_update(self):
+        popup = Popup.objects.create(
+            recurso=self.resource,
+            title="Existente",
+            message="Aviso actual",
+            timestamp=10,
+            dismiss_after=5,
+        )
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+
+        overlap_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Solapado",
+                "message": "Pausa dentro del aviso",
+                "timestamp": 12,
+                "pause_video": True,
+            },
+            format="json",
+        )
+        update_response = self.client.patch(
+            reverse("popup-detail", args=(popup.pk,)),
+            {"title": "Actualizado"},
+            format="json",
+        )
+
+        self.assertEqual(overlap_response.status_code, 400)
+        self.assertEqual(update_response.status_code, 200)
+        popup.refresh_from_db()
+        self.assertEqual(popup.title, "Actualizado")
+
+    def test_popup_material_must_belong_to_same_resource(self):
+        other_unit = Unidad.objects.create(
+            asignatura=self.assignment,
+            name="Otra unidad de la misma asignatura",
+        )
+        other_resource = Recurso.objects.create(
+            unidad=other_unit,
+            title="Otra clase",
+            creador=self.professor,
+            is_draft=False,
+        )
+        document = Documento.objects.create(
+            recurso=other_resource,
+            title="Documento de otra clase",
+        )
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.resource.pk,
+                "material": document.pk,
+                "title": "Aviso",
+                "message": "Revisa este material",
+                "timestamp": 10,
+                "pause_video": False,
+                "dismiss_after": 5,
+            },
+            format="json",
         )
 
         self.assertEqual(response.status_code, 400)

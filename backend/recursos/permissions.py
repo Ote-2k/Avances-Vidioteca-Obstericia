@@ -45,6 +45,13 @@ class CanManageResource(BasePermission):
         )
 
 
+class CanManageResourcePopup(CanManageResource):
+    """Aplica al pop-up los permisos del recurso al que pertenece."""
+
+    def has_object_permission(self, request, view, obj):
+        return super().has_object_permission(request, view, obj.recurso)
+
+
 class CanManageResourceDocument(BasePermission):
     """Protege documentos con el mismo alcance de acceso que su recurso."""
 

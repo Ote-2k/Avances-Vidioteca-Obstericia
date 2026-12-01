@@ -73,6 +73,44 @@ class Documento(models.Model):
         return f"{self.title} ({self.format})"
 
 
+class Popup(models.Model):
+    """Aviso temporizado asociado a un recurso audiovisual."""
+
+    recurso = models.ForeignKey(
+        Recurso,
+        on_delete=models.CASCADE,
+        related_name="popups",
+        verbose_name="recurso",
+    )
+    title = models.CharField("título", max_length=200)
+    message = models.TextField("mensaje")
+    timestamp = models.FloatField("segundo de aparición")
+    pause_video = models.BooleanField("pausa el video", default=False)
+    dismiss_after = models.PositiveSmallIntegerField(
+        "cierre automático después de (segundos)",
+        blank=True,
+        null=True,
+    )
+    x = models.FloatField("posición horizontal", default=72)
+    y = models.FloatField("posición vertical", default=58)
+    material = models.ForeignKey(
+        Documento,
+        on_delete=models.CASCADE,
+        related_name="popups",
+        blank=True,
+        null=True,
+        verbose_name="material asociado",
+    )
+
+    class Meta:
+        ordering = ("timestamp", "id")
+        verbose_name = "pop-up"
+        verbose_name_plural = "pop-ups"
+
+    def __str__(self):
+        return f"{self.title} ({self.timestamp}s)"
+
+
 class Comentario(models.Model):
     """Comentario de un usuario sobre un recurso, con respuestas opcionales."""
 
