@@ -69,6 +69,51 @@ solicitudes del frontend deben incluir credenciales para mantener la sesión
 Django. No uses `*` como origen permitido; configura la URL pública exacta en
 el entorno del despliegue.
 
+## Preparación para producción en Render
+
+El backend está preparado para desplegarse como un servicio web de Render con
+una base de datos MySQL-compatible y archivos en Cloudflare R2. Define en el
+entorno de Render las variables siguientes; no las guardes en el repositorio:
+
+- `DJANGO_DEBUG=False` y `SECRET_KEY` con una clave aleatoria generada fuera de
+  Git.
+- `ALLOWED_HOSTS` con los dominios públicos adicionales, si corresponde.
+  Render añade automáticamente `RENDER_EXTERNAL_HOSTNAME`.
+- `FRONTEND_ORIGINS` con el origen exacto de Vercel, por ejemplo
+  `https://videoteca.example`, sin rutas.
+- `DB_ENGINE=mysql`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` y
+  `DB_SSL_CA`, con los datos de conexión y la ruta al archivo PEM del
+  certificado CA entregado por el proveedor MySQL-compatible.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y
+  `R2_BUCKET_NAME`. El bucket se mantiene privado y Django entrega URLs firmadas
+  para los archivos.
+
+Para generar una clave localmente, ejecuta
+`python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`
+y copia el resultado directamente al gestor de variables de Render, no a un
+archivo versionado. En producción, Django exige una clave, hosts, origen del
+frontend, conexión MySQL con TLS y credenciales R2; si falta alguno, el arranque
+falla con un error explícito. Las cookies de sesión y CSRF usan HTTPS y
+`SameSite=None` para permitir solicitudes desde el frontend desplegado.
+`SECURE_HSTS_SECONDS` se deja en `0` hasta confirmar que el dominio público usa
+HTTPS de forma permanente; después de esa comprobación puedes configurarlo en
+Render. Mantén `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` apagados
+salvo que controles y hayas verificado todos los subdominios.
+
+Configura el directorio raíz del servicio como `backend`. Usa estos comandos
+en Render:
+
+```text
+Build: pip install -r requirements.txt && python manage.py collectstatic --no-input
+Start: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+```
+
+WhiteNoise sirve los archivos estáticos de Django; los videos y documentos
+cargados se guardan en R2, porque el disco local de Render no es persistente.
+Configura también CORS en el bucket de R2 para permitir solicitudes del origen
+de Vercel. Antes de la demostración, comprueba login, cookies y acceso a los
+archivos desde el navegador publicado.
+
 ## Inicio de sesión y perfil de usuario
 
 La API usa sesiones Django. El frontend obtiene un token en

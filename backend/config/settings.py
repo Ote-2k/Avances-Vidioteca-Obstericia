@@ -19,25 +19,66 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+def get_environment_bool(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    normalized_value = value.strip().lower()
+    if normalized_value in ('1', 'true', 'yes', 'on'):
+        return True
+    if normalized_value in ('0', 'false', 'no', 'off'):
+        return False
+    raise ImproperlyConfigured(f'{name} debe ser un valor booleano.')
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-3slqx(+1hbfqtp6lr-k6j&c5u9!(=$dq0xnbt87yp0utzr_mu)'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = get_environment_bool('DJANGO_DEBUG', default=True)
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            'Configura SECRET_KEY en el entorno cuando DJANGO_DEBUG sea falso.'
+        )
+    SECRET_KEY = 'django-insecure-local-development-only'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        'ALLOWED_HOSTS',
+        'localhost,127.0.0.1' if DEBUG else '',
+    ).split(',')
+    if host.strip()
+]
+render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        'Configura ALLOWED_HOSTS o despliega en Render con RENDER_EXTERNAL_HOSTNAME.'
+    )
+if not DEBUG and '*' in ALLOWED_HOSTS:
+    raise ImproperlyConfigured('No uses "*" en ALLOWED_HOSTS en producción.')
 
+configured_frontend_origins = os.environ.get(
+    'FRONTEND_ORIGINS',
+    'http://localhost:5173' if DEBUG else '',
+)
+if not DEBUG and not configured_frontend_origins.strip():
+    raise ImproperlyConfigured(
+        'Configura FRONTEND_ORIGINS con el origen público del frontend.'
+    )
 FRONTEND_ORIGINS = [
     origin.strip().rstrip("/")
-    for origin in os.environ.get(
-        "FRONTEND_ORIGINS",
-        "http://localhost:5173",
-    ).split(",")
+    for origin in configured_frontend_origins.split(",")
     if origin.strip()
 ]
+if not DEBUG and not FRONTEND_ORIGINS:
+    raise ImproperlyConfigured(
+        'Configura al menos un origen válido en FRONTEND_ORIGINS.'
+    )
+if not DEBUG and '*' in FRONTEND_ORIGINS:
+    raise ImproperlyConfigured(
+        'No uses "*" en FRONTEND_ORIGINS cuando CORS_ALLOW_CREDENTIALS está activo.'
+    )
 
 
 # Application definition
@@ -76,10 +117,37 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if not DEBUG:
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
 
 CORS_ALLOWED_ORIGINS = FRONTEND_ORIGINS
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = FRONTEND_ORIGINS
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = 'None'
+    CSRF_COOKIE_SECURE = True
+    CSRF_COOKIE_SAMESITE = 'None'
+    try:
+        SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '0'))
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            'SECURE_HSTS_SECONDS debe ser un número entero.'
+        ) from error
+    if SECURE_HSTS_SECONDS < 0:
+        raise ImproperlyConfigured('SECURE_HSTS_SECONDS no puede ser negativo.')
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = get_environment_bool(
+        'SECURE_HSTS_INCLUDE_SUBDOMAINS',
+        default=False,
+    )
+    SECURE_HSTS_PRELOAD = get_environment_bool(
+        'SECURE_HSTS_PRELOAD',
+        default=False,
+    )
 
 ROOT_URLCONF = 'config.urls'
 
@@ -126,6 +194,21 @@ elif DATABASE_ENGINE == 'mysql':
             f'Configura estas variables de entorno para MySQL: {missing_settings}.'
         )
 
+    database_options = {
+        'charset': 'utf8mb4',
+    }
+    database_ssl_ca = os.environ.get('DB_SSL_CA')
+    if database_ssl_ca:
+        if not Path(database_ssl_ca).is_file():
+            raise ImproperlyConfigured(
+                'DB_SSL_CA debe apuntar a un archivo de certificado CA existente.'
+            )
+        database_options['ssl'] = {'ca': database_ssl_ca}
+    elif not DEBUG:
+        raise ImproperlyConfigured(
+            'Configura DB_SSL_CA para conectar MySQL con TLS en producción.'
+        )
+
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
@@ -134,9 +217,9 @@ elif DATABASE_ENGINE == 'mysql':
             'PASSWORD': os.environ['DB_PASSWORD'],
             'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
             'PORT': os.environ.get('DB_PORT', '3306'),
-            'OPTIONS': {
-                'charset': 'utf8mb4',
-            },
+            'OPTIONS': database_options,
+            'CONN_MAX_AGE': 60,
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 else:
@@ -144,6 +227,10 @@ else:
         'DB_ENGINE debe ser "sqlite" o "mysql".'
     )
 
+if not DEBUG and DATABASE_ENGINE != 'mysql':
+    raise ImproperlyConfigured(
+        'Configura DB_ENGINE=mysql para usar una base persistente en producción.'
+    )
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
@@ -179,9 +266,66 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': (
+            'whitenoise.storage.CompressedManifestStaticFilesStorage'
+            if not DEBUG
+            else 'django.contrib.staticfiles.storage.StaticFilesStorage'
+        ),
+    },
+}
+
+r2_environment = {
+    'account_id': os.environ.get('R2_ACCOUNT_ID'),
+    'access_key_id': os.environ.get('R2_ACCESS_KEY_ID'),
+    'secret_access_key': os.environ.get('R2_SECRET_ACCESS_KEY'),
+    'bucket_name': os.environ.get('R2_BUCKET_NAME'),
+}
+configured_r2_values = {
+    name: value for name, value in r2_environment.items() if value
+}
+if configured_r2_values and len(configured_r2_values) != len(r2_environment):
+    missing_r2_values = [
+        name for name, value in r2_environment.items() if not value
+    ]
+    missing_settings = ', '.join(
+        f'R2_{name.upper()}' for name in missing_r2_values
+    )
+    raise ImproperlyConfigured(
+        f'Configura estas variables para usar Cloudflare R2: {missing_settings}.'
+    )
+if not DEBUG and not configured_r2_values:
+    raise ImproperlyConfigured(
+        'Configura R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y '
+        'R2_BUCKET_NAME para guardar archivos de forma persistente en producción.'
+    )
+if configured_r2_values:
+    STORAGES['default'] = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': r2_environment['access_key_id'],
+            'secret_key': r2_environment['secret_access_key'],
+            'bucket_name': r2_environment['bucket_name'],
+            'endpoint_url': (
+                'https://'
+                f"{r2_environment['account_id']}.r2.cloudflarestorage.com"
+            ),
+            'region_name': 'auto',
+            'signature_version': 's3v4',
+            'addressing_style': 'path',
+            'default_acl': None,
+            'querystring_auth': True,
+            'file_overwrite': False,
+        },
+    }
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
