@@ -173,6 +173,12 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 DATABASE_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').lower()
+USE_PYMYSQL = DATABASE_ENGINE == 'mysql' and os.name == 'nt'
+
+if USE_PYMYSQL:
+    import pymysql
+
+    pymysql.install_as_MySQLdb()
 
 if DATABASE_ENGINE == 'sqlite':
     DATABASES = {
@@ -203,7 +209,13 @@ elif DATABASE_ENGINE == 'mysql':
             raise ImproperlyConfigured(
                 'DB_SSL_CA debe apuntar a un archivo de certificado CA existente.'
             )
-        database_options['ssl'] = {'ca': database_ssl_ca}
+        if USE_PYMYSQL:
+            database_options['ssl_ca'] = database_ssl_ca
+            database_options['ssl_verify_cert'] = True
+            database_options['ssl_verify_identity'] = True
+        else:
+            database_options['ssl'] = {'ca': database_ssl_ca}
+            database_options['ssl_mode'] = 'VERIFY_IDENTITY'
     elif not DEBUG:
         raise ImproperlyConfigured(
             'Configura DB_SSL_CA para conectar MySQL con TLS en producción.'

@@ -14,6 +14,9 @@ Desde esta carpeta, activa el entorno virtual y sincroniza las dependencias:
 pip install -r requirements.txt
 ```
 
+En Windows, Django usa PyMySQL al seleccionar MySQL para evitar problemas de
+TLS del conector nativo. En Linux, incluido Render, se conserva `mysqlclient`.
+
 ## Base de datos local
 
 Por defecto, Django utiliza SQLite en `db.sqlite3`. No se necesita un servidor
@@ -82,8 +85,11 @@ entorno de Render las variables siguientes; no las guardes en el repositorio:
 - `FRONTEND_ORIGINS` con el origen exacto de Vercel, por ejemplo
   `https://videoteca.example`, sin rutas.
 - `DB_ENGINE=mysql`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` y
-  `DB_SSL_CA`, con los datos de conexión y la ruta al archivo PEM del
-  certificado CA entregado por el proveedor MySQL-compatible.
+  `DB_SSL_CA`, con los datos de conexión y la ruta al certificado CA. Django
+  verifica el certificado y la identidad del servidor. TiDB Cloud Starter usa
+  certificados de Let's Encrypt; en Windows puedes usar el PEM de ISRG Root X1,
+  y en Render Linux suele estar disponible el bundle del sistema en
+  `/etc/ssl/certs/ca-certificates.crt`.
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y
   `R2_BUCKET_NAME`. El bucket se mantiene privado y Django entrega URLs firmadas
   para los archivos.
