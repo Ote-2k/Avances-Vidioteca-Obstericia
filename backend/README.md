@@ -94,6 +94,31 @@ lectura accesible únicamente para cuentas con el rol de aplicación `admin`.
 Devuelve solo ID, correo, nombre, apellido y rol; no permite consultar cuentas
 individuales por esta ruta ni expone contraseñas o permisos internos.
 
+## Datos de demostración
+
+Después de aplicar las migraciones, puedes crear cuentas de alumno y profesor,
+una asignatura publicada con unidad, recurso y pop-up, además de un favorito y
+una visita de ejemplo:
+
+```powershell
+python manage.py migrate
+python manage.py seed_demo_data
+```
+
+La primera ejecución requiere las variables de entorno
+`DEMO_STUDENT_PASSWORD` y `DEMO_PROFESSOR_PASSWORD`. Las cuentas usan por defecto
+`alumno.demo@example.com` y `profesor.demo@example.com`; puedes cambiar esos
+correos con `DEMO_STUDENT_EMAIL` y `DEMO_PROFESSOR_EMAIL`. Las contraseñas deben
+cumplir los validadores de Django. Configúralas directamente en el entorno local
+o en el proveedor de despliegue; no las agregues a Git, al README ni a archivos
+de ejemplo.
+
+El comando es idempotente: actualizará el contenido de demostración sin
+duplicarlo y no cambiará las contraseñas de cuentas que ya existan. Las
+contraseñas solo se requieren al crear cada cuenta. El usuario profesor no
+recibe acceso al panel Django Admin; para ello se necesita una cuenta de
+personal autorizada creada mediante `createsuperuser`.
+
 ## Permisos por rol
 
 Las clases `IsProfessorOrAreaTeacher` e `IsApplicationAdmin` de
