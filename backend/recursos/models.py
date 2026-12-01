@@ -111,59 +111,8 @@ class Popup(models.Model):
         return f"{self.title} ({self.timestamp}s)"
 
 
-class Favorito(models.Model):
-    """Referencia guardada por una persona a contenido educativo."""
-
-    usuario = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="favoritos",
-        verbose_name="usuario",
-    )
-    asignatura = models.ForeignKey(
-        "contenido.Asignatura",
-        on_delete=models.CASCADE,
-        related_name="favoritos",
-        blank=True,
-        null=True,
-        verbose_name="asignatura",
-    )
-    unidad = models.ForeignKey(
-        "contenido.Unidad",
-        on_delete=models.CASCADE,
-        related_name="favoritos",
-        blank=True,
-        null=True,
-        verbose_name="unidad",
-    )
-    recurso = models.ForeignKey(
-        "recursos.Recurso",
-        on_delete=models.CASCADE,
-        related_name="favoritos",
-        blank=True,
-        null=True,
-        verbose_name="recurso",
-    )
-    saved_at = models.DateTimeField("fecha guardado", auto_now_add=True)
-
-    class Meta:
-        ordering = ("-saved_at", "id")
-        constraints = (
-            models.UniqueConstraint(
-                fields=("usuario", "asignatura"),
-                name="uniq_fav_user_assignment",
-            ),
-            models.UniqueConstraint(
-                fields=("usuario", "unidad"),
-                name="uniq_fav_user_unit",
-            ),
-            models.UniqueConstraint(
-                fields=("usuario", "recurso"),
-                name="uniq_fav_user_resource",
-            ),
-        )
-        verbose_name = "favorito"
-        verbose_name_plural = "favoritos"
+class NavigationTargetProperties:
+    """Metadatos de navegación compartidos por favoritos e historial."""
 
     @property
     def type(self):
@@ -218,6 +167,113 @@ class Favorito(models.Model):
             f"/profesor/asignaturas/{self.recurso.unidad.asignatura_id}"
             f"/recursos/{self.recurso_id}"
         )
+
+    @property
+    def key(self):
+        if self.asignatura_id is not None:
+            return f"asignatura:{self.asignatura_id}"
+        if self.unidad_id is not None:
+            return f"unidad:{self.assignment_id}:{self.unidad_id}"
+        return f"recurso:{self.assignment_id}:{self.recurso_id}"
+
+
+class Favorito(NavigationTargetProperties, models.Model):
+    """Referencia guardada por una persona a contenido educativo."""
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        verbose_name="usuario",
+    )
+    asignatura = models.ForeignKey(
+        "contenido.Asignatura",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="asignatura",
+    )
+    unidad = models.ForeignKey(
+        "contenido.Unidad",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="unidad",
+    )
+    recurso = models.ForeignKey(
+        "recursos.Recurso",
+        on_delete=models.CASCADE,
+        related_name="favoritos",
+        blank=True,
+        null=True,
+        verbose_name="recurso",
+    )
+    saved_at = models.DateTimeField("fecha guardado", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-saved_at", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("usuario", "asignatura"),
+                name="uniq_fav_user_assignment",
+            ),
+            models.UniqueConstraint(
+                fields=("usuario", "unidad"),
+                name="uniq_fav_user_unit",
+            ),
+            models.UniqueConstraint(
+                fields=("usuario", "recurso"),
+                name="uniq_fav_user_resource",
+            ),
+        )
+        verbose_name = "favorito"
+        verbose_name_plural = "favoritos"
+
+    def __str__(self):
+        return f"{self.usuario}: {self.title}"
+
+
+class HistorialEntrada(NavigationTargetProperties, models.Model):
+    """Una visita de usuario a una asignatura, unidad o recurso."""
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="entradas_historial",
+        verbose_name="usuario",
+    )
+    asignatura = models.ForeignKey(
+        "contenido.Asignatura",
+        on_delete=models.CASCADE,
+        related_name="visitas_historial",
+        blank=True,
+        null=True,
+        verbose_name="asignatura",
+    )
+    unidad = models.ForeignKey(
+        "contenido.Unidad",
+        on_delete=models.CASCADE,
+        related_name="visitas_historial",
+        blank=True,
+        null=True,
+        verbose_name="unidad",
+    )
+    recurso = models.ForeignKey(
+        "recursos.Recurso",
+        on_delete=models.CASCADE,
+        related_name="visitas_historial",
+        blank=True,
+        null=True,
+        verbose_name="recurso",
+    )
+    visited_at = models.DateTimeField("fecha de visita", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-visited_at", "-id")
+        verbose_name = "entrada del historial"
+        verbose_name_plural = "entradas del historial"
 
     def __str__(self):
         return f"{self.usuario}: {self.title}"

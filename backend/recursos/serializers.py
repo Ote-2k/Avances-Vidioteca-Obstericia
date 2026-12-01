@@ -2,12 +2,20 @@
 
 import math
 
+from django.db import transaction
 from rest_framework import serializers
 
 from contenido.models import Asignatura, Unidad
 from usuarios.models import User
 
-from .models import Comentario, Documento, Favorito, Popup, Recurso
+from .models import (
+    Comentario,
+    Documento,
+    Favorito,
+    HistorialEntrada,
+    Popup,
+    Recurso,
+)
 from .permissions import can_access_assignment, can_access_resource, can_access_unit
 
 
@@ -176,6 +184,31 @@ class PopupSerializer(serializers.ModelSerializer):
         return attrs
 
 
+def resolve_navigation_target(user, target_type, target_id):
+    if target_type == "asignatura":
+        target = Asignatura.objects.filter(pk=target_id).first()
+        can_access = target and can_access_assignment(user, target)
+        target_field = "asignatura"
+    elif target_type == "unidad":
+        target = Unidad.objects.select_related("asignatura").filter(
+            pk=target_id,
+        ).first()
+        can_access = target and can_access_unit(user, target)
+        target_field = "unidad"
+    else:
+        target = Recurso.objects.select_related(
+            "unidad__asignatura",
+        ).filter(pk=target_id).first()
+        can_access = target and can_access_resource(user, target)
+        target_field = "recurso"
+
+    if not can_access:
+        raise serializers.ValidationError(
+            {"target_id": "El contenido no existe o no está disponible."}
+        )
+    return target_field, target
+
+
 class FavoritoSerializer(serializers.Serializer):
     """Valida favoritos y presenta metadatos obtenidos del contenido real."""
 
@@ -192,31 +225,11 @@ class FavoritoSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         user = self.context["request"].user
-        target_type = attrs["type"]
-        target_id = attrs["target_id"]
-
-        if target_type == "asignatura":
-            target = Asignatura.objects.filter(pk=target_id).first()
-            can_access = target and can_access_assignment(user, target)
-            target_field = "asignatura"
-        elif target_type == "unidad":
-            target = Unidad.objects.select_related("asignatura").filter(
-                pk=target_id,
-            ).first()
-            can_access = target and can_access_unit(user, target)
-            target_field = "unidad"
-        else:
-            target = Recurso.objects.select_related(
-                "unidad__asignatura",
-            ).filter(pk=target_id).first()
-            can_access = target and can_access_resource(user, target)
-            target_field = "recurso"
-
-        if not can_access:
-            raise serializers.ValidationError(
-                {"target_id": "El contenido no existe o no está disponible."}
-            )
-
+        target_field, target = resolve_navigation_target(
+            user,
+            attrs["type"],
+            attrs["target_id"],
+        )
         attrs["target"] = target
         attrs["target_field"] = target_field
         return attrs
@@ -229,6 +242,48 @@ class FavoritoSerializer(serializers.Serializer):
             **{target_field: target},
         )
         return favorite
+
+
+class HistorialEntradaSerializer(serializers.Serializer):
+    """Registra visitas accesibles y presenta su metadata de navegación."""
+
+    id = serializers.IntegerField(read_only=True)
+    key = serializers.CharField(read_only=True)
+    type = serializers.ChoiceField(choices=("asignatura", "unidad", "recurso"))
+    target_id = serializers.IntegerField(min_value=1)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_title = serializers.CharField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    href = serializers.CharField(read_only=True)
+    visited_at = serializers.DateTimeField(read_only=True)
+
+    def validate(self, attrs):
+        target_field, target = resolve_navigation_target(
+            self.context["request"].user,
+            attrs["type"],
+            attrs["target_id"],
+        )
+        attrs["target"] = target
+        attrs["target_field"] = target_field
+        return attrs
+
+    def create(self, validated_data):
+        user = self.context["request"].user
+        target = validated_data["target"]
+        target_field = validated_data["target_field"]
+        with transaction.atomic():
+            User.objects.select_for_update().get(pk=user.pk)
+            entry = HistorialEntrada.objects.create(
+                usuario=user,
+                **{target_field: target},
+            )
+            outdated_ids = list(
+                HistorialEntrada.objects.filter(usuario=user)
+                .order_by("-visited_at", "-pk")
+                .values_list("pk", flat=True)[10:]
+            )
+            HistorialEntrada.objects.filter(pk__in=outdated_ids).delete()
+        return entry
 
 
 class ComentarioSerializer(serializers.ModelSerializer):

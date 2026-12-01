@@ -10,7 +10,14 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from usuarios.models import User
 
-from .models import Comentario, Documento, Favorito, Popup, Recurso
+from .models import (
+    Comentario,
+    Documento,
+    Favorito,
+    HistorialEntrada,
+    Popup,
+    Recurso,
+)
 from .permissions import (
     CanManageResource,
     CanManageResourceComment,
@@ -21,6 +28,7 @@ from .serializers import (
     ComentarioSerializer,
     DocumentoSerializer,
     FavoritoSerializer,
+    HistorialEntradaSerializer,
     PopupSerializer,
     RecursoSerializer,
 )
@@ -91,6 +99,28 @@ class PopupViewSet(ModelViewSet):
         )
 
 
+def visible_navigation_entries_for(entries, user):
+    if user.role == User.Role.ADMIN:
+        return entries
+    if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
+        return entries.filter(
+            Q(asignatura__owner=user)
+            | Q(unidad__asignatura__owner=user)
+            | Q(recurso__unidad__asignatura__owner=user)
+        )
+    if user.role == User.Role.ALUMNO:
+        return entries.filter(
+            Q(asignatura__published=True)
+            | Q(unidad__asignatura__published=True)
+            | Q(
+                recurso__unidad__asignatura__published=True,
+                recurso__is_hidden=False,
+                recurso__is_draft=False,
+            )
+        )
+    return entries.none()
+
+
 class FavoritoViewSet(
     ListModelMixin,
     CreateModelMixin,
@@ -111,25 +141,23 @@ class FavoritoViewSet(
         )
         if self.action != "list":
             return favorites
-        if user.role == User.Role.ADMIN:
-            return favorites
-        if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-            return favorites.filter(
-                Q(asignatura__owner=user)
-                | Q(unidad__asignatura__owner=user)
-                | Q(recurso__unidad__asignatura__owner=user)
-            )
-        if user.role == User.Role.ALUMNO:
-            return favorites.filter(
-                Q(asignatura__published=True)
-                | Q(unidad__asignatura__published=True)
-                | Q(
-                    recurso__unidad__asignatura__published=True,
-                    recurso__is_hidden=False,
-                    recurso__is_draft=False,
-                )
-            )
-        return favorites.none()
+        return visible_navigation_entries_for(favorites, user)
+
+
+class HistorialViewSet(ListModelMixin, CreateModelMixin, GenericViewSet):
+    """Lista y registra las visitas recientes de la sesión autenticada."""
+
+    serializer_class = HistorialEntradaSerializer
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        user = self.request.user
+        entries = HistorialEntrada.objects.filter(usuario=user).select_related(
+            "asignatura",
+            "unidad__asignatura",
+            "recurso__unidad__asignatura",
+        )
+        return visible_navigation_entries_for(entries, user)
 
 
 class DocumentoViewSet(ModelViewSet):
