@@ -2,7 +2,7 @@ import json
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import FieldDoesNotExist
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
@@ -282,6 +282,40 @@ class SessionAuthApiTests(TestCase):
             self.client.get(self.profile_url).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+class CorsApiTests(TestCase):
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["https://frontend.example"],
+        CORS_ALLOW_CREDENTIALS=True,
+    )
+    def test_preflight_allows_configured_frontend_with_credentials(self):
+        response = Client().options(
+            reverse("usuarios:session-login"),
+            HTTP_ORIGIN="https://frontend.example",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type,x-csrftoken",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "https://frontend.example",
+        )
+        self.assertEqual(response["Access-Control-Allow-Credentials"], "true")
+        self.assertIn("POST", response["Access-Control-Allow-Methods"])
+
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["https://frontend.example"],
+        CORS_ALLOW_CREDENTIALS=True,
+    )
+    def test_cors_does_not_allow_unlisted_origin(self):
+        response = Client().get(
+            reverse("usuarios:csrf"),
+            HTTP_ORIGIN="https://untrusted.example",
+        )
+
+        self.assertNotIn("Access-Control-Allow-Origin", response)
 
 
 class UserListApiTests(TestCase):

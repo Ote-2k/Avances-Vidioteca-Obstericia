@@ -54,10 +54,29 @@ Para volver a SQLite en esa terminal:
 $env:DB_ENGINE = "sqlite"
 ```
 
+## Conexión con el frontend
+
+En desarrollo, el backend permite por defecto el origen local de Vite,
+`http://localhost:5173`. Para otros orígenes, configura `FRONTEND_ORIGINS` con
+los orígenes exactos del frontend, separados por comas y sin rutas:
+
+```powershell
+$env:FRONTEND_ORIGINS = "http://localhost:5173,https://videoteca.example"
+```
+
+La lista se aplica tanto a CORS como a los orígenes de confianza de CSRF. Las
+solicitudes del frontend deben incluir credenciales para mantener la sesión
+Django. No uses `*` como origen permitido; configura la URL pública exacta en
+el entorno del despliegue.
+
 ## Inicio de sesión y perfil de usuario
 
-La API usa sesiones de Django para autenticar solicitudes desde la interfaz
-navegable de Django REST Framework. Primero crea una cuenta administradora:
+La API usa sesiones Django. El frontend obtiene un token en
+`/api/usuarios/csrf/`, envía sus credenciales a `POST /api/usuarios/login/` y
+debe incluir el token CSRF al iniciar y cerrar sesión, incluyendo
+`POST /api/usuarios/logout/`. El perfil de la sesión está disponible en
+`/api/usuarios/me/`. La interfaz navegable de Django REST Framework también
+está disponible para probar la API. Primero crea una cuenta administradora:
 
 ```powershell
 python manage.py createsuperuser
