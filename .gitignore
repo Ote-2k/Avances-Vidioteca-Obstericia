@@ -21,6 +21,7 @@ __pycache__/
 *.sqlite3
 backend/media/
 backend/staticfiles/
+backend/load-test-results/
 
 # Editores y sistema operativo
 .vscode/

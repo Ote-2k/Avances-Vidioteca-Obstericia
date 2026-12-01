@@ -114,6 +114,33 @@ Configura también CORS en el bucket de R2 para permitir solicitudes del origen
 de Vercel. Antes de la demostración, comprueba login, cookies y acceso a los
 archivos desde el navegador publicado.
 
+## Prueba de carga controlada
+
+Locust prueba los endpoints de lectura con una cuenta de alumno. La simulación
+usa como máximo 10 usuarios virtuales, aumenta gradualmente durante 150 segundos
+y solo lee contenido; cada usuario crea una sesión al iniciar. Instala sus
+dependencias opcionales:
+
+```powershell
+python -m pip install -r requirements-loadtest.txt
+```
+
+Inicia Django y crea los datos de demostración en una terminal. En otra,
+configura `LOAD_TEST_EMAIL` como `alumno.demo@example.com` y
+`LOAD_TEST_PASSWORD` con la misma contraseña que usaste para
+`DEMO_STUDENT_PASSWORD`; crea la carpeta de resultados y ejecuta la prueba:
+
+```powershell
+New-Item -ItemType Directory -Force .\load-test-results | Out-Null
+python -m locust -f loadtests\locustfile.py --headless --host http://127.0.0.1:8000 --html load-test-results\report.html --csv load-test-results\api
+```
+
+Por defecto solo se permite probar `localhost`. Para probar tu propio servicio
+remoto, define `LOAD_TEST_ALLOW_REMOTE=true` y especifica su URL con `--host`.
+No ejecutes la prueba contra servicios ajenos. Los resultados locales quedan en
+`load-test-results/`, carpeta excluida de Git. Este escenario no comprueba CORS
+ni el comportamiento de cookies en navegador; eso se valida con el frontend.
+
 ## Inicio de sesión y perfil de usuario
 
 La API usa sesiones Django. El frontend obtiene un token en
