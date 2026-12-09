@@ -72,6 +72,10 @@ solicitudes del frontend deben incluir credenciales para mantener la sesión
 Django. No uses `*` como origen permitido; configura la URL pública exacta en
 el entorno del despliegue.
 
+En Vercel configura `VITE_API_URL` con solo el origen de Render, por ejemplo
+`https://avances-vidioteca-obstericia.onrender.com`, sin `/api`. El cliente
+frontend agrega rutas como `/api/usuarios/login/`.
+
 ## Preparación para producción en Render
 
 El backend está preparado para desplegarse como un servicio web de Render con
@@ -149,12 +153,17 @@ ni el comportamiento de cookies en navegador; eso se valida con el frontend.
 
 ## Inicio de sesión y perfil de usuario
 
-La API usa sesiones Django. El frontend obtiene un token en
-`/api/usuarios/csrf/`, envía sus credenciales a `POST /api/usuarios/login/` y
-debe incluir el token CSRF al iniciar y cerrar sesión, incluyendo
-`POST /api/usuarios/logout/`. El perfil de la sesión está disponible en
-`/api/usuarios/me/`. La interfaz navegable de Django REST Framework también
-está disponible para probar la API. Primero crea una cuenta administradora:
+La API usa sesiones Django. Antes de cada solicitud que modifica datos, el
+frontend obtiene un token desde `/api/usuarios/csrf/` y lo envía en el
+encabezado `X-CSRFToken`, además de incluir credenciales para mantener la
+sesión. El inicio de sesión, el registro, el cierre de sesión y las operaciones
+autenticadas requieren ese token. Las rutas `/api/usuarios/session-login/` y
+`/api/usuarios/session-logout/` son alias compatibles con los endpoints
+`/api/usuarios/login/` y `/api/usuarios/logout/`.
+
+El perfil se consulta en `/api/usuarios/me/`. La interfaz navegable de Django
+REST Framework también está disponible para probar la API. Primero crea una
+cuenta administradora:
 
 ```powershell
 python manage.py createsuperuser

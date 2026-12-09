@@ -216,6 +216,19 @@ class SessionAuthApiTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_registration_requires_csrf_token(self):
+        response = self.post_json(
+            reverse("usuarios:register"),
+            {
+                "name": "Nueva Alumna",
+                "email": "nueva@example.com",
+                "password": "Clave-segura-123",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(User.objects.filter(email="nueva@example.com").exists())
+
     def test_login_returns_profile_and_creates_session(self):
         csrf_token = self.get_csrf_token()
 

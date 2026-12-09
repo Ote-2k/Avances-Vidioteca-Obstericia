@@ -1,23 +1,33 @@
 """Vistas de la API relacionadas con la cuenta autenticada."""
 
 from django.contrib.auth import authenticate, login, logout
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.http import require_GET
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.mixins import ListModelMixin
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
-from .authentication import CsrfExemptSessionAuthentication
 from .models import User
 from .pagination import UserPagination
 from .permissions import IsApplicationAdmin
 from .serializers import UserListSerializer, UserProfileSerializer
 
 
-@method_decorator(csrf_exempt, name="dispatch")
+@require_GET
+@ensure_csrf_cookie
+def csrf_token(request):
+    """Entrega un token CSRF para las solicitudes del frontend."""
+    return JsonResponse({"csrfToken": get_token(request)})
+
+
+@method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
     """Inicia sesión con correo y contraseña y devuelve el perfil."""
 
@@ -25,21 +35,32 @@ class LoginView(APIView):
     authentication_classes = ()
 
     def post(self, request):
-        email = (request.data.get("email") or "").strip().lower()
-        password = request.data.get("password") or ""
+        email = request.data.get("email")
+        password = request.data.get("password")
+        if (
+            not isinstance(email, str)
+            or not email.strip()
+            or not isinstance(password, str)
+            or not password
+        ):
+            return Response(
+                {"detail": "Correo electrónico y contraseña son obligatorios."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        email = email.strip().lower()
         user = authenticate(request, username=email, password=password)
         if user is None:
             return Response(
                 {"detail": "Correo o contraseña incorrectos."},
-                status=status.HTTP_400_BAD_REQUEST,
+                status=status.HTTP_401_UNAUTHORIZED,
             )
 
         login(request, user)
         return Response(UserProfileSerializer(user).data)
 
 
-@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
     """Registra un nuevo estudiante y abre su sesión automáticamente."""
 
@@ -81,12 +102,12 @@ class RegisterView(APIView):
         )
 
 
-@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(csrf_protect, name="dispatch")
 class LogoutView(APIView):
     """Cierra la sesión activa en Django."""
 
     permission_classes = (AllowAny,)
-    authentication_classes = (CsrfExemptSessionAuthentication,)
+    authentication_classes = (SessionAuthentication,)
 
     def post(self, request):
         logout(request)
@@ -96,7 +117,7 @@ class LogoutView(APIView):
 class CurrentUserView(APIView):
     """Devuelve el perfil básico de quien inició sesión."""
 
-    authentication_classes = (CsrfExemptSessionAuthentication,)
+    authentication_classes = (SessionAuthentication,)
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
@@ -107,17 +128,16 @@ class CurrentUserView(APIView):
 class UserListViewSet(ListModelMixin, GenericViewSet):
     """Lista cuentas en modo de solo lectura para el rol admin de la API."""
 
-    authentication_classes = (CsrfExemptSessionAuthentication,)
+    authentication_classes = (SessionAuthentication,)
     queryset = User.objects.all().order_by("id")
     serializer_class = UserListSerializer
     permission_classes = (IsApplicationAdmin,)
     pagination_class = UserPagination
 
-@method_decorator(csrf_exempt, name="dispatch")
 class AdminUserManageView(APIView):
     """Permite al administrador crear profesores, cambiar roles o eliminar cuentas."""
 
-    authentication_classes = (CsrfExemptSessionAuthentication,)
+    authentication_classes = (SessionAuthentication,)
     permission_classes = (IsApplicationAdmin,)
 
     def post(self, request):

@@ -3,9 +3,8 @@ django-cors-headers>=4.9,<5.0
 djangorestframework>=3.16,<4.0
 django-filter>=25.1,<26.0
 django-storages[s3]>=1.14.6,<2.0
-gunicorn>=23.0,<24.0
 mysqlclient>=2.2,<3.0
-gunicorn
+PyMySQL>=1.1,<2.0
+gunicorn>=23.0,<24.0
 whitenoise
-django-cors-headers
 python-dotenv
