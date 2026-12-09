@@ -4,24 +4,17 @@ from django.contrib.auth import authenticate, login, logout
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
-from .authentication import CsrfExemptSessionAuthentication
 from rest_framework.mixins import ListModelMixin
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from .authentication import CsrfExemptSessionAuthentication
 from .models import User
 from .pagination import UserPagination
 from .permissions import IsApplicationAdmin
 from .serializers import UserListSerializer, UserProfileSerializer
-
-
-class CsrfExemptSessionAuthentication(SessionAuthentication):
-    """Permite peticiones con cookie de sesión desde el frontend en Vercel."""
-
-    def enforce_csrf(self, request):
-        return
 
 
 @method_decorator(csrf_exempt, name="dispatch")
