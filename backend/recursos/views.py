@@ -1,17 +1,37 @@
 """Vistas de la API para recursos, documentos y comentarios."""
 
-from rest_framework.viewsets import ModelViewSet
+from django.db.models import Q
+from django_filters import rest_framework as filters
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.mixins import CreateModelMixin, DestroyModelMixin, ListModelMixin
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.serializers import ListSerializer
+from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from usuarios.models import User
 
-from .models import Comentario, Documento, Recurso
+from .models import (
+    Comentario,
+    Documento,
+    Favorito,
+    HistorialEntrada,
+    Popup,
+    Recurso,
+)
 from .permissions import (
     CanManageResource,
     CanManageResourceComment,
     CanManageResourceDocument,
+    CanManageResourcePopup,
 )
-from .serializers import ComentarioSerializer, DocumentoSerializer, RecursoSerializer
+from .serializers import (
+    ComentarioSerializer,
+    DocumentoSerializer,
+    FavoritoSerializer,
+    HistorialEntradaSerializer,
+    PopupSerializer,
+    RecursoSerializer,
+)
 
 
 def visible_resources_for(user):
@@ -32,11 +52,24 @@ def visible_resources_for(user):
     return resources.none()
 
 
+class RecursoFilter(filters.FilterSet):
+    """Filtra recursos accesibles por asignatura o unidad."""
+
+    asignatura = filters.NumberFilter(field_name="unidad__asignatura_id")
+    unidad = filters.NumberFilter(field_name="unidad_id")
+
+    class Meta:
+        model = Recurso
+        fields = ("asignatura", "unidad")
+
+
 class RecursoViewSet(ModelViewSet):
     """Expone el CRUD de recursos dentro de asignaturas accesibles."""
 
     serializer_class = RecursoSerializer
     permission_classes = (CanManageResource,)
+    filter_backends = (DjangoFilterBackend,)
+    filterset_class = RecursoFilter
 
     def get_queryset(self):
         if not self.request.user.is_authenticated:
@@ -45,6 +78,86 @@ class RecursoViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(creador=self.request.user)
+
+
+class PopupViewSet(ModelViewSet):
+    """Gestiona pop-ups dentro de los recursos accesibles."""
+
+    serializer_class = PopupSerializer
+    permission_classes = (CanManageResourcePopup,)
+    filter_backends = (DjangoFilterBackend,)
+    filterset_fields = ("recurso",)
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Popup.objects.none()
+        return Popup.objects.filter(
+            recurso__in=visible_resources_for(self.request.user),
+        ).select_related(
+            "recurso__unidad__asignatura",
+            "material",
+        )
+
+
+def visible_navigation_entries_for(entries, user):
+    if user.role == User.Role.ADMIN:
+        return entries
+    if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
+        return entries.filter(
+            Q(asignatura__owner=user)
+            | Q(unidad__asignatura__owner=user)
+            | Q(recurso__unidad__asignatura__owner=user)
+        )
+    if user.role == User.Role.ALUMNO:
+        return entries.filter(
+            Q(asignatura__published=True)
+            | Q(unidad__asignatura__published=True)
+            | Q(
+                recurso__unidad__asignatura__published=True,
+                recurso__is_hidden=False,
+                recurso__is_draft=False,
+            )
+        )
+    return entries.none()
+
+
+class FavoritoViewSet(
+    ListModelMixin,
+    CreateModelMixin,
+    DestroyModelMixin,
+    GenericViewSet,
+):
+    """Lista, guarda y elimina favoritos de la sesión autenticada."""
+
+    serializer_class = FavoritoSerializer
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        user = self.request.user
+        favorites = Favorito.objects.filter(usuario=user).select_related(
+            "asignatura",
+            "unidad__asignatura",
+            "recurso__unidad__asignatura",
+        )
+        if self.action != "list":
+            return favorites
+        return visible_navigation_entries_for(favorites, user)
+
+
+class HistorialViewSet(ListModelMixin, CreateModelMixin, GenericViewSet):
+    """Lista y registra las visitas recientes de la sesión autenticada."""
+
+    serializer_class = HistorialEntradaSerializer
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        user = self.request.user
+        entries = HistorialEntrada.objects.filter(usuario=user).select_related(
+            "asignatura",
+            "unidad__asignatura",
+            "recurso__unidad__asignatura",
+        )
+        return visible_navigation_entries_for(entries, user)
 
 
 class DocumentoViewSet(ModelViewSet):

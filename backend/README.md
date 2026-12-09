@@ -14,6 +14,9 @@ Desde esta carpeta, activa el entorno virtual y sincroniza las dependencias:
 pip install -r requirements.txt
 ```
 
+En Windows, Django usa PyMySQL al seleccionar MySQL para evitar problemas de
+TLS del conector nativo. En Linux, incluido Render, se conserva `mysqlclient`.
+
 ## Base de datos local
 
 Por defecto, Django utiliza SQLite en `db.sqlite3`. No se necesita un servidor
@@ -54,10 +57,104 @@ Para volver a SQLite en esa terminal:
 $env:DB_ENGINE = "sqlite"
 ```
 
+## Conexión con el frontend
+
+En desarrollo, el backend permite por defecto el origen local de Vite,
+`http://localhost:5173`. Para otros orígenes, configura `FRONTEND_ORIGINS` con
+los orígenes exactos del frontend, separados por comas y sin rutas:
+
+```powershell
+$env:FRONTEND_ORIGINS = "http://localhost:5173,https://videoteca.example"
+```
+
+La lista se aplica tanto a CORS como a los orígenes de confianza de CSRF. Las
+solicitudes del frontend deben incluir credenciales para mantener la sesión
+Django. No uses `*` como origen permitido; configura la URL pública exacta en
+el entorno del despliegue.
+
+## Preparación para producción en Render
+
+El backend está preparado para desplegarse como un servicio web de Render con
+una base de datos MySQL-compatible y archivos en Cloudflare R2. Define en el
+entorno de Render las variables siguientes; no las guardes en el repositorio:
+
+- `DJANGO_DEBUG=False` y `SECRET_KEY` con una clave aleatoria generada fuera de
+  Git.
+- `ALLOWED_HOSTS` con los dominios públicos adicionales, si corresponde.
+  Render añade automáticamente `RENDER_EXTERNAL_HOSTNAME`.
+- `FRONTEND_ORIGINS` con el origen exacto de Vercel, por ejemplo
+  `https://videoteca.example`, sin rutas.
+- `DB_ENGINE=mysql`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` y
+  `DB_SSL_CA`, con los datos de conexión y la ruta al certificado CA. Django
+  verifica el certificado y la identidad del servidor. TiDB Cloud Starter usa
+  certificados de Let's Encrypt; en Windows puedes usar el PEM de ISRG Root X1,
+  y en Render Linux suele estar disponible el bundle del sistema en
+  `/etc/ssl/certs/ca-certificates.crt`.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y
+  `R2_BUCKET_NAME`. El bucket se mantiene privado y Django entrega URLs firmadas
+  para los archivos.
+
+Para generar una clave localmente, ejecuta
+`python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`
+y copia el resultado directamente al gestor de variables de Render, no a un
+archivo versionado. En producción, Django exige una clave, hosts, origen del
+frontend, conexión MySQL con TLS y credenciales R2; si falta alguno, el arranque
+falla con un error explícito. Las cookies de sesión y CSRF usan HTTPS y
+`SameSite=None` para permitir solicitudes desde el frontend desplegado.
+`SECURE_HSTS_SECONDS` se deja en `0` hasta confirmar que el dominio público usa
+HTTPS de forma permanente; después de esa comprobación puedes configurarlo en
+Render. Mantén `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` apagados
+salvo que controles y hayas verificado todos los subdominios.
+
+Configura el directorio raíz del servicio como `backend`. Usa estos comandos
+en Render:
+
+```text
+Build: pip install -r requirements.txt && python manage.py collectstatic --no-input
+Start: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+```
+
+WhiteNoise sirve los archivos estáticos de Django; los videos y documentos
+cargados se guardan en R2, porque el disco local de Render no es persistente.
+Configura también CORS en el bucket de R2 para permitir solicitudes del origen
+de Vercel. Antes de la demostración, comprueba login, cookies y acceso a los
+archivos desde el navegador publicado.
+
+## Prueba de carga controlada
+
+Locust prueba los endpoints de lectura con una cuenta de alumno. La simulación
+usa como máximo 10 usuarios virtuales, aumenta gradualmente durante 150 segundos
+y solo lee contenido; cada usuario crea una sesión al iniciar. Instala sus
+dependencias opcionales:
+
+```powershell
+python -m pip install -r requirements-loadtest.txt
+```
+
+Inicia Django y crea los datos de demostración en una terminal. En otra,
+configura `LOAD_TEST_EMAIL` como `alumno.demo@example.com` y
+`LOAD_TEST_PASSWORD` con la misma contraseña que usaste para
+`DEMO_STUDENT_PASSWORD`; crea la carpeta de resultados y ejecuta la prueba:
+
+```powershell
+New-Item -ItemType Directory -Force .\load-test-results | Out-Null
+python -m locust -f loadtests\locustfile.py --headless --host http://127.0.0.1:8000 --html load-test-results\report.html --csv load-test-results\api
+```
+
+Por defecto solo se permite probar `localhost`. Para probar tu propio servicio
+remoto, define `LOAD_TEST_ALLOW_REMOTE=true` y especifica su URL con `--host`.
+No ejecutes la prueba contra servicios ajenos. Los resultados locales quedan en
+`load-test-results/`, carpeta excluida de Git. Este escenario no comprueba CORS
+ni el comportamiento de cookies en navegador; eso se valida con el frontend.
+
 ## Inicio de sesión y perfil de usuario
 
-La API usa sesiones de Django para autenticar solicitudes desde la interfaz
-navegable de Django REST Framework. Primero crea una cuenta administradora:
+La API usa sesiones Django. El frontend obtiene un token en
+`/api/usuarios/csrf/`, envía sus credenciales a `POST /api/usuarios/login/` y
+debe incluir el token CSRF al iniciar y cerrar sesión, incluyendo
+`POST /api/usuarios/logout/`. El perfil de la sesión está disponible en
+`/api/usuarios/me/`. La interfaz navegable de Django REST Framework también
+está disponible para probar la API. Primero crea una cuenta administradora:
 
 ```powershell
 python manage.py createsuperuser
@@ -74,6 +171,31 @@ El API Root también ofrece `/api/usuarios/`, un listado paginado y de solo
 lectura accesible únicamente para cuentas con el rol de aplicación `admin`.
 Devuelve solo ID, correo, nombre, apellido y rol; no permite consultar cuentas
 individuales por esta ruta ni expone contraseñas o permisos internos.
+
+## Datos de demostración
+
+Después de aplicar las migraciones, puedes crear cuentas de alumno y profesor,
+una asignatura publicada con unidad, recurso y pop-up, además de un favorito y
+una visita de ejemplo:
+
+```powershell
+python manage.py migrate
+python manage.py seed_demo_data
+```
+
+La primera ejecución requiere las variables de entorno
+`DEMO_STUDENT_PASSWORD` y `DEMO_PROFESSOR_PASSWORD`. Las cuentas usan por defecto
+`alumno.demo@example.com` y `profesor.demo@example.com`; puedes cambiar esos
+correos con `DEMO_STUDENT_EMAIL` y `DEMO_PROFESSOR_EMAIL`. Las contraseñas deben
+cumplir los validadores de Django. Configúralas directamente en el entorno local
+o en el proveedor de despliegue; no las agregues a Git, al README ni a archivos
+de ejemplo.
+
+El comando es idempotente: actualizará el contenido de demostración sin
+duplicarlo y no cambiará las contraseñas de cuentas que ya existan. Las
+contraseñas solo se requieren al crear cada cuenta. El usuario profesor no
+recibe acceso al panel Django Admin; para ello se necesita una cuenta de
+personal autorizada creada mediante `createsuperuser`.
 
 ## Permisos por rol
 
@@ -131,7 +253,20 @@ La API registra estos endpoints en el API Root:
 - `/api/recursos/`: profesores y profesores de área pueden crear y gestionar
   recursos de sus propias asignaturas; el rol `admin` puede gestionar todos.
   Los alumnos pueden consultar los recursos visibles de todas las asignaturas
-  publicadas; los ocultos y borradores siguen restringidos.
+  publicadas; los ocultos y borradores siguen restringidos. El listado permite
+  filtrar por asignatura con `?asignatura={id}` o por unidad con `?unidad={id}`;
+  los filtros respetan los permisos y la visibilidad del usuario.
+- `/api/popups/`: permite listar y gestionar los pop-ups de los recursos
+  accesibles; se puede filtrar por recurso con `?recurso={id}`. Los profesores
+  propietarios y `admin` pueden modificarlos. La API valida duración, posición,
+  asociación del material y solapamientos temporales.
+- `/api/favoritos/`: permite listar, guardar y eliminar favoritos de asignaturas,
+  unidades y recursos. Cada usuario solo consulta y elimina los suyos; la API
+  comprueba que el contenido esté disponible para su rol y genera los títulos y
+  enlaces desde los datos guardados.
+- `/api/historial/`: permite listar las últimas 10 visitas y registrar una nueva
+  visita a una asignatura, unidad o recurso accesible. El historial es privado
+  por usuario, conserva visitas repetidas y descarta las entradas más antiguas.
 - `/api/documentos/`: gestión de archivos y enlaces de apoyo asociados a un
   recurso accesible; la edición corresponde al profesor propietario o al rol
   `admin`.

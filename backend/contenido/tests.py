@@ -1,10 +1,14 @@
+import os
 from urllib.parse import parse_qs, urlparse
+from unittest.mock import patch
 
+from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from recursos.models import Favorito, HistorialEntrada, Popup, Recurso
 from usuarios.models import User
 
 from .models import Asignatura, Unidad
@@ -471,3 +475,63 @@ class UnidadApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.unit.refresh_from_db()
         self.assertEqual(self.unit.asignatura, self.assignment)
+
+
+class DemoDataCommandTests(TestCase):
+    environment = {
+        "DEMO_STUDENT_PASSWORD": "K9!vR4#tQ2@x",
+        "DEMO_PROFESSOR_PASSWORD": "M8$zP5!nL3@q",
+    }
+
+    def test_command_creates_demo_accounts_and_content_idempotently(self):
+        with patch.dict(os.environ, self.environment, clear=False):
+            call_command("seed_demo_data")
+
+            student = User.objects.get(email="alumno.demo@example.com")
+            professor = User.objects.get(email="profesor.demo@example.com")
+            resource = Recurso.objects.get(title="Evaluación inicial del embarazo")
+
+            self.assertEqual(student.role, User.Role.ALUMNO)
+            self.assertTrue(student.check_password(self.environment["DEMO_STUDENT_PASSWORD"]))
+            self.assertEqual(professor.role, User.Role.PROFESOR)
+            self.assertTrue(
+                professor.check_password(self.environment["DEMO_PROFESSOR_PASSWORD"]),
+            )
+            self.assertTrue(resource.unidad.asignatura.published)
+            self.assertFalse(resource.is_draft)
+            self.assertTrue(
+                resource.unidad.asignatura.enrolled_students.filter(pk=student.pk).exists(),
+            )
+            self.assertTrue(Favorito.objects.filter(usuario=student, recurso=resource).exists())
+            self.assertTrue(HistorialEntrada.objects.filter(usuario=student, recurso=resource).exists())
+            self.assertTrue(Popup.objects.filter(recurso=resource).exists())
+
+            original_password = student.password
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("DEMO_STUDENT_PASSWORD", None)
+                os.environ.pop("DEMO_PROFESSOR_PASSWORD", None)
+                call_command("seed_demo_data")
+
+            self.assertEqual(User.objects.count(), 2)
+            self.assertEqual(Asignatura.objects.count(), 1)
+            self.assertEqual(Unidad.objects.count(), 1)
+            self.assertEqual(Recurso.objects.count(), 1)
+            self.assertEqual(Popup.objects.count(), 1)
+            self.assertEqual(Favorito.objects.count(), 1)
+            self.assertEqual(HistorialEntrada.objects.count(), 1)
+            student.refresh_from_db()
+            self.assertEqual(student.password, original_password)
+
+    def test_command_rejects_weak_password_without_creating_partial_data(self):
+        environment = {
+            **self.environment,
+            "DEMO_STUDENT_PASSWORD": "123",
+        }
+
+        with patch.dict(os.environ, environment, clear=False):
+            with self.assertRaises(CommandError):
+                call_command("seed_demo_data")
+
+        self.assertEqual(User.objects.count(), 0)
+        self.assertEqual(Asignatura.objects.count(), 0)
+        self.assertEqual(Recurso.objects.count(), 0)

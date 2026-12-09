@@ -70,6 +70,37 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if not DEBUG:
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+
+CORS_ALLOWED_ORIGINS = FRONTEND_ORIGINS
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = FRONTEND_ORIGINS
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = 'None'
+    CSRF_COOKIE_SECURE = True
+    CSRF_COOKIE_SAMESITE = 'None'
+    try:
+        SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '0'))
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            'SECURE_HSTS_SECONDS debe ser un número entero.'
+        ) from error
+    if SECURE_HSTS_SECONDS < 0:
+        raise ImproperlyConfigured('SECURE_HSTS_SECONDS no puede ser negativo.')
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = get_environment_bool(
+        'SECURE_HSTS_INCLUDE_SUBDOMAINS',
+        default=False,
+    )
+    SECURE_HSTS_PRELOAD = get_environment_bool(
+        'SECURE_HSTS_PRELOAD',
+        default=False,
+    )
 
 ROOT_URLCONF = 'config.urls'
 
@@ -93,6 +124,12 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
 DATABASE_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').lower()
+USE_PYMYSQL = DATABASE_ENGINE == 'mysql' and os.name == 'nt'
+
+if USE_PYMYSQL:
+    import pymysql
+
+    pymysql.install_as_MySQLdb()
 
 if DATABASE_ENGINE == 'sqlite':
     DATABASES = {
@@ -137,6 +174,10 @@ else:
         'DB_ENGINE debe ser "sqlite" o "mysql".'
     )
 
+if not DEBUG and DATABASE_ENGINE != 'mysql':
+    raise ImproperlyConfigured(
+        'Configura DB_ENGINE=mysql para usar una base persistente en producción.'
+    )
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -171,6 +212,62 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': (
+            'whitenoise.storage.CompressedManifestStaticFilesStorage'
+            if not DEBUG
+            else 'django.contrib.staticfiles.storage.StaticFilesStorage'
+        ),
+    },
+}
+
+r2_environment = {
+    'account_id': os.environ.get('R2_ACCOUNT_ID'),
+    'access_key_id': os.environ.get('R2_ACCESS_KEY_ID'),
+    'secret_access_key': os.environ.get('R2_SECRET_ACCESS_KEY'),
+    'bucket_name': os.environ.get('R2_BUCKET_NAME'),
+}
+configured_r2_values = {
+    name: value for name, value in r2_environment.items() if value
+}
+if configured_r2_values and len(configured_r2_values) != len(r2_environment):
+    missing_r2_values = [
+        name for name, value in r2_environment.items() if not value
+    ]
+    missing_settings = ', '.join(
+        f'R2_{name.upper()}' for name in missing_r2_values
+    )
+    raise ImproperlyConfigured(
+        f'Configura estas variables para usar Cloudflare R2: {missing_settings}.'
+    )
+if not DEBUG and not configured_r2_values:
+    raise ImproperlyConfigured(
+        'Configura R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y '
+        'R2_BUCKET_NAME para guardar archivos de forma persistente en producción.'
+    )
+if configured_r2_values:
+    STORAGES['default'] = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': r2_environment['access_key_id'],
+            'secret_key': r2_environment['secret_access_key'],
+            'bucket_name': r2_environment['bucket_name'],
+            'endpoint_url': (
+                'https://'
+                f"{r2_environment['account_id']}.r2.cloudflarestorage.com"
+            ),
+            'region_name': 'auto',
+            'signature_version': 's3v4',
+            'addressing_style': 'path',
+            'default_acl': None,
+            'querystring_auth': True,
+            'file_overwrite': False,
+        },
+    }
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
