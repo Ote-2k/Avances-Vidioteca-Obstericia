@@ -1,24 +1,9 @@
-/**
- * Páginas de acceso a la videoteca.
- *
- * Aquí se gestionan el login, la recuperación de contraseña y el registro de
- * estudiantes. La lógica está separada del resto del workspace para que el flujo
- * de autenticación sea claro y reutilizable.
- */
 import { useState, type FormEvent } from "react";
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
 import universityLogoWhite from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO_BLANCO.svg";
 
-/**
- * Layout compartido para pantallas de autenticación.
- * Presenta la identidad institucional y prepara una estructura visual consistente
- * para los formularios de acceso.
- */
 function AccessLayout({ title, subtitle, children }: React.PropsWithChildren<{ title: string; subtitle: string }>) {
 	return (
 		<main className="access-layout">
@@ -38,39 +23,33 @@ function AccessLayout({ title, subtitle, children }: React.PropsWithChildren<{ t
 	);
 }
 
-/**
- * Pantalla de inicio de sesión para usuarios registrados.
- * Valida credenciales, revalida el perfil y redirige al rol correspondiente.
- */
 export function LoginPage() {
-	const { user, profile, loading, error: authError, refreshProfile } = useAuth();
+	const { user, profile, loading, error: authError, login } = useAuth();
 	const navigate = useNavigate();
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [status, setStatus] = useState("");
 	const [busy, setBusy] = useState(false);
-	if (!loading && user && profile) return <Navigate to={profile.role === "admin" ? "/admin" : profile.role === "profesor" ? "/profesor" : "/alumno"} replace />;
+
+	if (!loading && user && profile) {
+		return <Navigate to={profile.role === "admin" ? "/admin" : profile.role === "profesor" ? "/profesor" : "/alumno"} replace />;
+	}
 
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setBusy(true);
 		setStatus("Verificando acceso...");
 		try {
-			await signInWithEmailAndPassword(auth, email.trim(), password);
-			await refreshProfile();
+			await login(email.trim(), password);
 			navigate("/");
 		} catch (error) {
 			setStatus(error instanceof Error ? error.message : "No se pudo iniciar sesión.");
 			setBusy(false);
 		}
 	}
-	async function resetPassword() {
-		if (!email.trim()) {
-			setStatus("Escribe tu correo para solicitar el restablecimiento.");
-			return;
-		}
-		try { await sendPasswordResetEmail(auth, email.trim()); setStatus("Si la cuenta existe, recibirás un correo para restablecer la contraseña."); }
-		catch { setStatus("No se pudo enviar el correo de restablecimiento."); }
+
+	function resetPassword() {
+		setStatus("Para restablecer tu contraseña, contacta al administrador de la videoteca.");
 	}
 
 	return (
@@ -78,7 +57,7 @@ export function LoginPage() {
 			<form className="form-stack" onSubmit={submit}>
 				<label>Correo electrónico<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
 				<label>Contraseña<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-				<button className="text-button" type="button" onClick={() => void resetPassword()}>Olvidé mi contraseña</button>
+				<button className="text-button" type="button" onClick={resetPassword}>Olvidé mi contraseña</button>
 				<button className="button button-primary" disabled={busy}>{busy ? "Ingresando..." : "Acceder"}</button>
 				<p className="status" role="status">{status || authError}</p>
 				<p className="form-footnote">¿Eres estudiante? <Link to="/registro">Crea tu cuenta</Link></p>
@@ -87,12 +66,8 @@ export function LoginPage() {
 	);
 }
 
-/**
- * Pantalla de registro de alumnos.
- * Crea la cuenta de autenticación y el perfil de usuario con rol de estudiante.
- */
 export function RegisterPage() {
-	const { refreshProfile } = useAuth();
+	const { register } = useAuth();
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -115,19 +90,10 @@ export function RegisterPage() {
 		setBusy(true);
 		setStatus("Creando cuenta...");
 		try {
-			const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
-			await updateProfile(credential.user, { displayName: name.trim() });
-			await setDoc(doc(db, "usuarios", credential.user.uid), {
-				nombre: name.trim(),
-				email: credential.user.email,
-				role: "alumno",
-				createdAt: new Date().toISOString()
-			});
-			await refreshProfile();
+			await register(name.trim(), normalizedEmail, password);
 			navigate("/alumno");
 		} catch (error) {
-			console.error("No se pudo crear el perfil:", error);
-			setStatus("No se pudo terminar el registro. Comprueba las reglas de Firestore.");
+			setStatus(error instanceof Error ? error.message : "No se pudo crear la cuenta.");
 			setBusy(false);
 		}
 	}
