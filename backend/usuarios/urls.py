@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from .views import CurrentUserView, LoginView, LogoutView, RegisterView
+from .views import AdminUserManageView, CurrentUserView, LoginView, LogoutView, RegisterView
 
 app_name = "usuarios"
 
@@ -11,4 +11,6 @@ urlpatterns = [
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("register/", RegisterView.as_view(), name="register"),
+    path("manage/", AdminUserManageView.as_view(), name="manage-users"),
+    path("manage/<int:user_id>/", AdminUserManageView.as_view(), name="manage-user-detail"),
 ]
