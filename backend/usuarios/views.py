@@ -112,3 +112,59 @@ class UserListViewSet(ListModelMixin, GenericViewSet):
     serializer_class = UserListSerializer
     permission_classes = (IsApplicationAdmin,)
     pagination_class = UserPagination
+
+@method_decorator(csrf_exempt, name="dispatch")
+class AdminUserManageView(APIView):
+    """Permite al administrador crear profesores, cambiar roles o eliminar cuentas."""
+
+    authentication_classes = (CsrfExemptSessionAuthentication,)
+    permission_classes = (IsApplicationAdmin,)
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        password = request.data.get("password") or ""
+        full_name = (request.data.get("name") or "").strip()
+        role = request.data.get("role") or User.Role.PROFESOR
+
+        if not email or not password:
+            return Response(
+                {"detail": "Correo y contraseña obligatorios."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if User.objects.filter(email=email).exists():
+            return Response(
+                {"detail": "Ya existe un usuario con ese correo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        parts = full_name.split(" ", 1)
+        user = User.objects.create_user(
+            email=email,
+            password=password,
+            first_name=parts[0] if parts else "",
+            last_name=parts[1] if len(parts) > 1 else "",
+            role=role,
+        )
+        return Response(UserListSerializer(user).data, status=status.HTTP_201_CREATED)
+
+    def patch(self, request, user_id):
+        user = User.objects.filter(pk=user_id).first()
+        if not user:
+            return Response({"detail": "Usuario no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        role = request.data.get("role")
+        if role in dict(User.Role.choices):
+            user.role = role
+            user.save(update_fields=["role"])
+        return Response(UserListSerializer(user).data)
+
+    def delete(self, request, user_id):
+        if request.user.pk == user_id:
+            return Response(
+                {"detail": "No puedes eliminar tu propio perfil activo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user = User.objects.filter(pk=user_id).first()
+        if not user:
+            return Response({"detail": "Usuario no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        user.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
