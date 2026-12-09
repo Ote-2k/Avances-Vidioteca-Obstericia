@@ -1,26 +1,16 @@
 /**
- * Servicios de dominio para asignaturas, recursos y comentarios.
- *
- * Este módulo actúa como capa de acceso a Firestore y encapsula la lógica de
- * lectura/escritura del contenido educativo: cursos, estudiantes, material y
- * comentarios de cada recurso.
+ * Servicios de dominio para asignaturas, unidades, recursos y comentarios.
+ * Conectado directamente con la API REST de Django en Render + TiDB.
  */
-import {
-	addDoc,
-	arrayUnion,
-	collection,
-	deleteDoc,
-	doc,
-	getDoc,
-	getDocs,
-	query,
-	serverTimestamp,
-	updateDoc,
-	where,
-	writeBatch
-} from "firebase/firestore";
-import { db } from "../firebase";
-import type { CourseComment, CourseSummary, CourseUnit, ResourceSummary, UserRole } from "../types";
+import { apiRequest } from "./api";
+import type {
+	CourseComment,
+	CourseSummary,
+	CourseUnit,
+	ResourceMaterial,
+	ResourceSummary,
+	UserRole
+} from "../types";
 
 export interface CourseView extends CourseSummary {
 	units: CourseUnit[];
@@ -28,230 +18,364 @@ export interface CourseView extends CourseSummary {
 	resources: ResourceSummary[];
 }
 
-const assignments = collection(db, "asignaturas");
+interface BackendAsignatura {
+	id: number;
+	title: string;
+	description?: string;
+	cover_url?: string;
+	owner?: number | null;
+	enrolled_students?: number[];
+	published?: boolean;
+}
 
-/**
- * Normaliza un documento de recurso de Firestore al tipo del dominio de la app.
- */
-function normalizeResource(id: string, data: Record<string, unknown>): ResourceSummary {
+interface BackendUnidad {
+	id: number;
+	asignatura: number;
+	name: string;
+}
+
+interface BackendDocumento {
+	id: number;
+	recurso: number;
+	title: string;
+	format?: string;
+	description?: string;
+	archivo?: string | null;
+	url?: string;
+}
+
+interface BackendComentario {
+	id: number;
+	recurso: number;
+	autor?: number | null;
+	autor_email?: string;
+	text: string;
+	respuesta_a?: number | null;
+	created_at: string;
+}
+
+interface BackendRecurso {
+	id: number;
+	unidad: number;
+	title: string;
+	description?: string;
+	video_file?: string | null;
+	video_url?: string;
+	trim_start?: number;
+	trim_end?: number | null;
+	is_hidden?: boolean;
+	is_draft?: boolean;
+	materials?: BackendDocumento[];
+	comments?: BackendComentario[];
+}
+
+interface BackendUserItem {
+	id: number;
+	email: string;
+	first_name?: string;
+	last_name?: string;
+	role?: string;
+}
+
+function unwrapList<T>(payload: T[] | { results?: T[] }): T[] {
+	if (Array.isArray(payload)) return payload;
+	if (payload && Array.isArray(payload.results)) return payload.results;
+	return [];
+}
+
+function mapMaterial(doc: BackendDocumento): ResourceMaterial {
 	return {
-		id,
-		title: String(data.title || "Recurso sin título"),
-		description: String(data.description || ""),
-		thumbnailUrl: String(data.thumbnailUrl || ""),
-		duration: String(data.duration || ""),
-		unitId: String(data.unitId || "unidad-principal"),
-		unit: String(data.unit || "Unidad principal"),
-		isHidden: data.isHidden === true,
-		isDraft: data.isDraft === true,
-		videoUrl: typeof data.videoUrl === "string" ? data.videoUrl : undefined,
-		videoLocalKey: typeof data.videoLocalKey === "string" ? data.videoLocalKey : undefined,
-		trimStart: typeof data.trimStart === "number" ? data.trimStart : 0,
-		trimEnd: typeof data.trimEnd === "number" ? data.trimEnd : null,
-		materials: Array.isArray(data.materials) ? data.materials as ResourceSummary["materials"] : [],
-		popups: Array.isArray(data.popups) ? data.popups as ResourceSummary["popups"] : []
+		id: String(doc.id),
+		title: doc.title || "Documento",
+		format: doc.format || "PDF",
+		description: doc.description || "",
+		url: doc.archivo || doc.url || undefined
 	};
 }
 
-function getProfessorUids(data: Record<string, unknown>): string[] {
-	const assignedUids = Array.isArray(data.professorUids)
-		? data.professorUids.filter((uid): uid is string => typeof uid === "string")
-		: [];
-	const ownerUid = typeof data.ownerUid === "string" ? [data.ownerUid] : [];
-	return [...new Set([...assignedUids, ...ownerUid])];
+function mapComment(c: BackendComentario): CourseComment {
+	return {
+		id: String(c.id),
+		authorUid: c.autor ? String(c.autor) : undefined,
+		author: c.autor_email ? c.autor_email.split("@")[0] : "Participante",
+		authorEmail: c.autor_email || "",
+		text: c.text,
+		createdAt: c.created_at,
+		parentId: c.respuesta_a ? String(c.respuesta_a) : undefined
+	};
+}
+
+function mapResource(item: BackendRecurso, unitMap: Map<number, string>): ResourceSummary {
+	return {
+		id: String(item.id),
+		title: item.title || "Recurso sin título",
+		description: item.description || "",
+		thumbnailUrl: "",
+		duration: "",
+		unitId: String(item.unidad),
+		unit: unitMap.get(item.unidad) || "Unidad principal",
+		isHidden: Boolean(item.is_hidden),
+		isDraft: Boolean(item.is_draft),
+		videoUrl: item.video_file || item.video_url || undefined,
+		trimStart: typeof item.trim_start === "number" ? item.trim_start : 0,
+		trimEnd: typeof item.trim_end === "number" ? item.trim_end : null,
+		materials: Array.isArray(item.materials) ? item.materials.map(mapMaterial) : [],
+		popups: []
+	};
+}
+
+function mapAsignatura(item: BackendAsignatura): CourseSummary {
+	const ownerStr = item.owner ? String(item.owner) : undefined;
+	return {
+		id: String(item.id),
+		title: item.title || "Asignatura sin nombre",
+		description: item.description || "",
+		coverUrl: item.cover_url || "",
+		ownerUid: ownerStr,
+		professorUids: ownerStr ? [ownerStr] : [],
+		published: item.published !== false
+	};
 }
 
 /**
- * Devuelve la lista de asignaturas visibles para el rol actual.
- * Los alumnos reciben todas las asignaturas publicadas.
+ * Devuelve la lista de asignaturas visibles según el rol del usuario.
  */
 export async function listAssignments(role: UserRole, uid: string, _email = ""): Promise<CourseSummary[]> {
-	const snapshots = role === "alumno"
-		? [await getDocs(query(assignments, where("published", "==", true)))]
-		: role === "profesor"
-			? await Promise.all([
-				getDocs(query(assignments, where("ownerUid", "==", uid))),
-				getDocs(query(assignments, where("professorUids", "array-contains", uid)))
-			])
-			: [await getDocs(assignments)];
-	const results = new Map<string, CourseSummary>();
-	for (const snapshot of snapshots) {
-		for (const item of snapshot.docs) {
-			const data = item.data();
-			results.set(item.id, {
-				id: item.id,
-				title: String(data.course?.title || "Asignatura sin nombre"),
-				description: String(data.course?.description || ""),
-				coverUrl: String(data.course?.coverUrl || ""),
-				coverLocalKey: typeof data.course?.coverLocalKey === "string" ? data.course.coverLocalKey : undefined,
-				ownerUid: data.ownerUid,
-				professorUids: getProfessorUids(data),
-				published: data.published === true,
-				estudiantesInscritos: Array.isArray(data.estudiantesInscritos) ? data.estudiantesInscritos : undefined
-			});
-		}
+	const raw = await apiRequest<BackendAsignatura[] | { results?: BackendAsignatura[] }>("/api/asignaturas/");
+	const list = unwrapList(raw).map(mapAsignatura);
+
+	if (role === "alumno") {
+		return list.filter((item) => item.published);
 	}
-	return [...results.values()];
+	if (role === "profesor") {
+		return list.filter((item) => item.ownerUid === uid || item.professorUids?.includes(uid));
+	}
+	return list;
 }
 
 /**
- * Carga una asignatura completa con sus recursos, unidades y comentarios.
+ * Carga una asignatura completa con sus unidades y recursos.
  */
 export async function getCourse(assignmentId: string, role: UserRole, _email = ""): Promise<CourseView | null> {
-	const assignmentRef = doc(db, "asignaturas", assignmentId);
-	const snapshot = await getDoc(assignmentRef);
-	if (!snapshot.exists()) return null;
-	const saved = snapshot.data();
-	if (role === "alumno" && saved.published !== true) return null;
-	const resourceCollection = collection(assignmentRef, "recursos");
-	const resourceSnapshot = await getDocs(role === "alumno"
-		? query(resourceCollection, where("isHidden", "==", false))
-		: resourceCollection);
-	const units = Array.isArray(saved.course?.units) ? saved.course.units as CourseUnit[] : [{ id: "unidad-principal", name: "Unidad principal" }];
-	const resources = resourceSnapshot.docs
-		.map((item) => normalizeResource(item.id, item.data()))
-		.filter((item) => role !== "alumno" || (!item.isHidden && !item.isDraft));
-	return {
-		id: snapshot.id,
-		title: String(saved.course?.title || "Asignatura sin nombre"),
-		description: String(saved.course?.description || ""),
-		coverUrl: String(saved.course?.coverUrl || ""),
-		coverLocalKey: typeof saved.course?.coverLocalKey === "string" ? saved.course.coverLocalKey : undefined,
-		ownerUid: saved.ownerUid,
-		professorUids: getProfessorUids(saved),
-		published: saved.published === true,
-		estudiantesInscritos: Array.isArray(saved.estudiantesInscritos) ? saved.estudiantesInscritos as string[] : undefined,
-		units,
-		comments: Array.isArray(saved.comments?.course) ? saved.comments.course as CourseComment[] : [],
-		resources
-	};
+	try {
+		const [courseData, unitsRaw, resourcesRaw] = await Promise.all([
+			apiRequest<BackendAsignatura>(`/api/asignaturas/${assignmentId}/`),
+			apiRequest<BackendUnidad[] | { results?: BackendUnidad[] }>(`/api/asignaturas/${assignmentId}/unidades/`),
+			apiRequest<BackendRecurso[] | { results?: BackendRecurso[] }>("/api/recursos/")
+		]);
+
+		const summary = mapAsignatura(courseData);
+		if (role === "alumno" && !summary.published) return null;
+
+		const backendUnits = unwrapList(unitsRaw);
+		const unitMap = new Map<number, string>();
+		const units: CourseUnit[] = backendUnits.map((u) => {
+			unitMap.set(u.id, u.name);
+			return { id: String(u.id), name: u.name };
+		});
+
+		const backendResources = unwrapList(resourcesRaw).filter((r) => unitMap.has(r.unidad));
+		const resources = backendResources
+			.map((r) => mapResource(r, unitMap))
+			.filter((r) => role !== "alumno" || (!r.isHidden && !r.isDraft));
+
+		return {
+			...summary,
+			units: units.length ? units : [{ id: "0", name: "Unidad principal" }],
+			comments: [],
+			resources
+		};
+	} catch {
+		return null;
+	}
 }
 
 export async function getAssignmentTitle(assignmentId: string, role: UserRole, _email = ""): Promise<string | null> {
-	const snapshot = await getDoc(doc(db, "asignaturas", assignmentId));
-	if (!snapshot.exists()) return null;
-	const saved = snapshot.data();
-	if (role === "alumno" && saved.published !== true) return null;
-	return String(saved.course?.title || "Asignatura sin nombre");
-}
-
-/**
- * Crea una nueva asignatura con estructura base para unidades y comentarios.
- */
-export async function createAssignment(title: string, professorUids: string[], coverLocalKey = ""): Promise<string> {
-	const assignedUids = [...new Set(professorUids.filter(Boolean))];
-	if (!assignedUids.length) throw new Error("Asigna al menos un profesor.");
-	const created = await addDoc(assignments, {
-		course: { title, description: "", coverUrl: "", coverLocalKey, units: [{ id: "unidad-principal", name: "Unidad principal" }] },
-		comments: { course: [] },
-		ownerUid: assignedUids[0],
-		professorUids: assignedUids,
-		published: true,
-		createdAt: serverTimestamp()
-	});
-	return created.id;
-}
-
-/**
- * Renombra una asignatura existente.
- */
-export async function renameAssignment(id: string, title: string): Promise<void> {
-	await updateDoc(doc(db, "asignaturas", id), { "course.title": title, updatedAt: serverTimestamp() });
-}
-
-export async function updateAssignmentDetails(id: string, title: string, professorUids: string[], coverLocalKey?: string): Promise<void> {
-	const assignedUids = [...new Set(professorUids.filter(Boolean))];
-	if (!assignedUids.length) throw new Error("Asigna al menos un profesor.");
-	await updateDoc(doc(db, "asignaturas", id), {
-		"course.title": title,
-		ownerUid: assignedUids[0],
-		professorUids: assignedUids,
-		...(coverLocalKey ? { "course.coverLocalKey": coverLocalKey } : {}),
-		updatedAt: serverTimestamp()
-	});
-}
-
-/**
- * Elimina completamente una asignatura y todos sus recursos hijos.
- */
-export async function deleteAssignment(id: string): Promise<void> {
-	const resourceSnapshot = await getDocs(collection(db, "asignaturas", id, "recursos"));
-	for (let offset = 0; offset < resourceSnapshot.docs.length; offset += 450) {
-		const batch = writeBatch(db);
-		resourceSnapshot.docs.slice(offset, offset + 450).forEach((resource) => batch.delete(resource.ref));
-		await batch.commit();
+	try {
+		const courseData = await apiRequest<BackendAsignatura>(`/api/asignaturas/${assignmentId}/`);
+		if (role === "alumno" && courseData.published === false) return null;
+		return courseData.title || "Asignatura sin nombre";
+	} catch {
+		return null;
 	}
-	await deleteDoc(doc(db, "asignaturas", id));
 }
 
 /**
- * Crea un recurso vacío dentro de una unidad específica para que luego se complete.
+ * Crea una nueva asignatura en Django y una unidad inicial por defecto.
+ */
+export async function createAssignment(title: string, _professorUids: string[], _coverLocalKey = ""): Promise<string> {
+	const created = await apiRequest<BackendAsignatura>("/api/asignaturas/", {
+		method: "POST",
+		body: JSON.stringify({
+			title,
+			description: "",
+			published: true
+		})
+	});
+
+	await apiRequest(`/api/asignaturas/${created.id}/unidades/`, {
+		method: "POST",
+		body: JSON.stringify({ name: "Unidad principal" })
+	});
+
+	return String(created.id);
+}
+
+export async function renameAssignment(id: string, title: string): Promise<void> {
+	await apiRequest(`/api/asignaturas/${id}/`, {
+		method: "PATCH",
+		body: JSON.stringify({ title })
+	});
+}
+
+export async function updateAssignmentDetails(
+	id: string,
+	title: string,
+	_professorUids: string[],
+	_coverLocalKey?: string
+): Promise<void> {
+	await apiRequest(`/api/asignaturas/${id}/`, {
+		method: "PATCH",
+		body: JSON.stringify({ title })
+	});
+}
+
+export async function deleteAssignment(id: string): Promise<void> {
+	await apiRequest(`/api/asignaturas/${id}/`, {
+		method: "DELETE"
+	});
+}
+
+/**
+ * Crea un recurso dentro de una unidad de la asignatura.
  */
 export async function createResource(assignmentId: string, unit: CourseUnit, title: string): Promise<string> {
-	const created = await addDoc(collection(db, "asignaturas", assignmentId, "recursos"), {
-		title,
-		description: "",
-		unitId: unit.id,
-		unit: unit.name,
-		isHidden: true,
-		isDraft: true,
-		materials: [],
-		popups: [],
-		comments: []
+	let unitIdNum = Number(unit.id);
+
+	if (!unitIdNum || Number.isNaN(unitIdNum)) {
+		const createdUnit = await apiRequest<BackendUnidad>(`/api/asignaturas/${assignmentId}/unidades/`, {
+			method: "POST",
+			body: JSON.stringify({ name: unit.name || "Unidad principal" })
+		});
+		unitIdNum = createdUnit.id;
+	}
+
+	const created = await apiRequest<BackendRecurso>("/api/recursos/", {
+		method: "POST",
+		body: JSON.stringify({
+			unidad: unitIdNum,
+			title,
+			description: "",
+			is_hidden: true,
+			is_draft: true
+		})
 	});
-	return created.id;
+
+	return String(created.id);
 }
 
-/**
- * Retorna un recurso concreto según el permiso del usuario actual.
- */
-export async function getResource(assignmentId: string, resourceId: string, role: UserRole): Promise<ResourceSummary | null> {
-	const resourceRef = doc(db, "asignaturas", assignmentId, "recursos", resourceId);
-	const snapshot = await getDoc(resourceRef);
-	if (!snapshot.exists()) return null;
-	const resource = normalizeResource(snapshot.id, snapshot.data());
-	if (role === "alumno" && (resource.isHidden || resource.isDraft)) return null;
-	return resource;
+export async function getResource(_assignmentId: string, resourceId: string, role: UserRole): Promise<ResourceSummary | null> {
+	try {
+		const item = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`);
+		const resource = mapResource(item, new Map());
+		if (role === "alumno" && (resource.isHidden || resource.isDraft)) return null;
+		return resource;
+	} catch {
+		return null;
+	}
 }
 
-/**
- * Actualiza campos de un recurso sin reemplazar el documento completo.
- */
-export async function updateResource(assignmentId: string, resourceId: string, changes: Partial<ResourceSummary>): Promise<void> {
-	await updateDoc(doc(db, "asignaturas", assignmentId, "recursos", resourceId), changes);
+export async function updateResource(_assignmentId: string, resourceId: string, changes: Partial<ResourceSummary>): Promise<void> {
+	const payload: Record<string, unknown> = {};
+	if (changes.title !== undefined) payload.title = changes.title;
+	if (changes.description !== undefined) payload.description = changes.description;
+	if (changes.isHidden !== undefined) payload.is_hidden = changes.isHidden;
+	if (changes.isDraft !== undefined) payload.is_draft = changes.isDraft;
+	if (changes.videoUrl !== undefined) payload.video_url = changes.videoUrl;
+	if (changes.trimStart !== undefined) payload.trim_start = changes.trimStart;
+	if (changes.trimEnd !== undefined) payload.trim_end = changes.trimEnd;
+	if (changes.unitId !== undefined && !Number.isNaN(Number(changes.unitId))) {
+		payload.unidad = Number(changes.unitId);
+	}
+
+	if (Object.keys(payload).length > 0) {
+		await apiRequest(`/api/recursos/${resourceId}/`, {
+			method: "PATCH",
+			body: JSON.stringify(payload)
+		});
+	}
 }
 
-/**
- * Elimina un recurso concreto de una asignatura.
- */
-export async function deleteResource(assignmentId: string, resourceId: string): Promise<void> {
-	await deleteDoc(doc(db, "asignaturas", assignmentId, "recursos", resourceId));
+export async function deleteResource(_assignmentId: string, resourceId: string): Promise<void> {
+	await apiRequest(`/api/recursos/${resourceId}/`, {
+		method: "DELETE"
+	});
 }
 
-export async function addCourseComment(assignmentId: string, comment: CourseComment): Promise<void> {
-	const assignmentRef = doc(db, "asignaturas", assignmentId);
-	await updateDoc(assignmentRef, { "comments.course": arrayUnion(comment), updatedAt: serverTimestamp() });
+export async function addCourseComment(_assignmentId: string, _comment: CourseComment): Promise<void> {
+	// Los comentarios en el backend están asociados directamente a cada recurso
 }
 
-export async function addResourceComment(assignmentId: string, resourceId: string, comment: CourseComment): Promise<void> {
-	const resourceRef = doc(db, "asignaturas", assignmentId, "recursos", resourceId);
-	await updateDoc(resourceRef, { comments: arrayUnion(comment), updatedAt: serverTimestamp() });
+export async function addResourceComment(_assignmentId: string, resourceId: string, comment: CourseComment): Promise<void> {
+	await apiRequest("/api/comentarios/", {
+		method: "POST",
+		body: JSON.stringify({
+			recurso: Number(resourceId),
+			text: comment.text,
+			respuesta_a: comment.parentId ? Number(comment.parentId) : null
+		})
+	});
 }
 
-export async function getResourceComments(assignmentId: string, resourceId: string): Promise<CourseComment[]> {
-	const snapshot = await getDoc(doc(db, "asignaturas", assignmentId, "recursos", resourceId));
-	const comments = snapshot.data()?.comments;
-	return Array.isArray(comments) ? comments as CourseComment[] : [];
+export async function getResourceComments(_assignmentId: string, resourceId: string): Promise<CourseComment[]> {
+	try {
+		const item = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`);
+		return Array.isArray(item.comments) ? item.comments.map(mapComment) : [];
+	} catch {
+		return [];
+	}
 }
 
-export async function updateCourse(assignmentId: string, changes: { title?: string; description?: string; units?: CourseUnit[] }): Promise<void> {
-	const updates = Object.fromEntries(Object.entries(changes).map(([key, value]) => [`course.${key}`, value]));
-	await updateDoc(doc(db, "asignaturas", assignmentId), { ...updates, updatedAt: serverTimestamp() });
+export async function updateCourse(
+	assignmentId: string,
+	changes: { title?: string; description?: string; units?: CourseUnit[] }
+): Promise<void> {
+	const payload: Record<string, unknown> = {};
+	if (changes.title !== undefined) payload.title = changes.title;
+	if (changes.description !== undefined) payload.description = changes.description;
+
+	if (Object.keys(payload).length > 0) {
+		await apiRequest(`/api/asignaturas/${assignmentId}/`, {
+			method: "PATCH",
+			body: JSON.stringify(payload)
+		});
+	}
+
+	if (Array.isArray(changes.units)) {
+		const existingRaw = await apiRequest<BackendUnidad[] | { results?: BackendUnidad[] }>(
+			`/api/asignaturas/${assignmentId}/unidades/`
+		);
+		const existingIds = new Set(unwrapList(existingRaw).map((u) => String(u.id)));
+		for (const unit of changes.units) {
+			if (!existingIds.has(unit.id)) {
+				await apiRequest(`/api/asignaturas/${assignmentId}/unidades/`, {
+					method: "POST",
+					body: JSON.stringify({ name: unit.name })
+				});
+			}
+		}
+	}
 }
 
 export async function updateCourseStudents(assignmentId: string, emails: string[]): Promise<void> {
-	await updateDoc(doc(db, "asignaturas", assignmentId), {
-		estudiantesInscritos: [...new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))],
-		updatedAt: serverTimestamp()
+	const normalized = new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+	const usersRaw = await apiRequest<BackendUserItem[] | { results?: BackendUserItem[] }>("/api/usuarios/");
+	const matchedIds = unwrapList(usersRaw)
+		.filter((u) => normalized.has(u.email.toLowerCase()))
+		.map((u) => u.id);
+
+	await apiRequest(`/api/asignaturas/${assignmentId}/`, {
+		method: "PATCH",
+		body: JSON.stringify({ enrolled_students: matchedIds })
 	});
 }
