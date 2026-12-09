@@ -1,14 +1,3 @@
-import {
-	collection,
-	deleteDoc,
-	doc,
-	getDoc,
-	getDocs,
-	runTransaction,
-	setDoc
-} from "firebase/firestore";
-import { db } from "../firebase";
-
 export type NavigationItemType = "asignatura" | "unidad" | "recurso";
 
 export interface StudentNavigationItem {
@@ -58,46 +47,53 @@ export function resourceNavigationItem(assignmentId: string, assignmentTitle: st
 	};
 }
 
-const userDocument = (uid: string) => doc(db, "usuarios", uid);
+const favoritesStorageKey = (uid: string) => `videoteca:favorites:${uid}`;
+const historyStorageKey = (uid: string) => `videoteca:history:${uid}`;
+
+function readItems(key: string): StudentNavigationItem[] {
+	try {
+		const raw = window.localStorage.getItem(key);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? (parsed as StudentNavigationItem[]) : [];
+	} catch {
+		return [];
+	}
+}
+
+function writeItems(key: string, items: StudentNavigationItem[]): void {
+	try {
+		window.localStorage.setItem(key, JSON.stringify(items));
+	} catch {
+		// Ignora errores de cuota de almacenamiento
+	}
+}
 
 export async function loadStudentNavigation(uid: string): Promise<{
 	favorites: StudentNavigationItem[];
 	history: StudentNavigationItem[];
 }> {
-	const favoritesRef = collection(userDocument(uid), "favoritos");
-	const historyRef = doc(userDocument(uid), "navegacion", "historial");
-	const [favoritesSnapshot, historySnapshot] = await Promise.all([
-		getDocs(favoritesRef),
-		getDoc(historyRef)
-	]);
-	const favorites = favoritesSnapshot.docs
-		.map((favorite) => favorite.data() as StudentNavigationItem)
-		.sort((left, right) => (right.savedAt || 0) - (left.savedAt || 0));
-	const entries = historySnapshot.data()?.entries;
-	const history = Array.isArray(entries) ? entries as StudentNavigationItem[] : [];
+	const favorites = readItems(favoritesStorageKey(uid)).sort(
+		(left, right) => (right.savedAt || 0) - (left.savedAt || 0)
+	);
+	const history = readItems(historyStorageKey(uid));
 	return { favorites, history };
 }
 
 export async function saveStudentFavorite(uid: string, item: StudentNavigationItem): Promise<void> {
-	await setDoc(doc(collection(userDocument(uid), "favoritos"), item.key), {
-		...item,
-		savedAt: Date.now()
-	});
+	const current = readItems(favoritesStorageKey(uid)).filter((entry) => entry.key !== item.key);
+	writeItems(favoritesStorageKey(uid), [{ ...item, savedAt: Date.now() }, ...current]);
 }
 
 export async function removeStudentFavorite(uid: string, key: string): Promise<void> {
-	await deleteDoc(doc(collection(userDocument(uid), "favoritos"), key));
+	const current = readItems(favoritesStorageKey(uid)).filter((entry) => entry.key !== key);
+	writeItems(favoritesStorageKey(uid), current);
 }
 
 export async function recordStudentVisit(uid: string, item: StudentNavigationItem): Promise<StudentNavigationItem[]> {
-	const historyRef = doc(userDocument(uid), "navegacion", "historial");
 	const visitedItem = { ...item, visitedAt: Date.now() };
-	return runTransaction(db, async (transaction) => {
-		const snapshot = await transaction.get(historyRef);
-		const savedEntries = snapshot.data()?.entries;
-		const entries = Array.isArray(savedEntries) ? savedEntries as StudentNavigationItem[] : [];
-		const updatedEntries = [visitedItem, ...entries].slice(0, 10);
-		transaction.set(historyRef, { entries: updatedEntries });
-		return updatedEntries;
-	});
+	const entries = readItems(historyStorageKey(uid));
+	const updatedEntries = [visitedItem, ...entries].slice(0, 10);
+	writeItems(historyStorageKey(uid), updatedEntries);
+	return updatedEntries;
 }
