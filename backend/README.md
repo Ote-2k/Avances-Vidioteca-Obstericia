@@ -82,6 +82,10 @@ El backend está preparado para desplegarse como un servicio web de Render con
 una base de datos MySQL-compatible y archivos en Cloudflare R2. Define en el
 entorno de Render las variables siguientes; no las guardes en el repositorio:
 
+La ruta raíz `/` muestra una página pública con el estado HTTP del servicio y
+enlaces a `/api/` y `/admin/`. Esta comprobación no valida la conexión a la base
+de datos.
+
 - `DJANGO_DEBUG=False` y `SECRET_KEY` con una clave aleatoria generada fuera de
   Git.
 - `ALLOWED_HOSTS` con los dominios públicos adicionales, si corresponde.
