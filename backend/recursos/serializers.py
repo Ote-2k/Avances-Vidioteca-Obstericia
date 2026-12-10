@@ -2,6 +2,7 @@
 
 import math
 
+from django.db.models import Q
 from django.db import transaction
 from rest_framework import serializers
 
@@ -99,7 +100,10 @@ class PopupSerializer(serializers.ModelSerializer):
         elif user.role == User.Role.ADMIN:
             resources = Recurso.objects.all()
         elif user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-            resources = Recurso.objects.filter(unidad__asignatura__owner=user)
+            resources = Recurso.objects.filter(
+                Q(unidad__asignatura__owner=user)
+                | Q(unidad__asignatura__assigned_professors=user),
+            ).distinct()
         elif user.role == User.Role.ALUMNO:
             resources = Recurso.objects.filter(
                 unidad__asignatura__published=True,
@@ -364,7 +368,10 @@ class RecursoSerializer(serializers.ModelSerializer):
             if user.role == User.Role.ADMIN:
                 units = Unidad.objects.all()
             elif user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-                units = Unidad.objects.filter(asignatura__owner=user)
+                units = Unidad.objects.filter(
+                    Q(asignatura__owner=user)
+                    | Q(asignatura__assigned_professors=user),
+                ).distinct()
             else:
                 units = Unidad.objects.none()
             fields["unidad"].queryset = units

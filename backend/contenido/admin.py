@@ -8,7 +8,7 @@ class AsignaturaAdmin(admin.ModelAdmin):
     list_display = ("title", "owner", "published", "updated_at")
     list_filter = ("published",)
     search_fields = ("title", "description", "owner__email")
-    filter_horizontal = ("enrolled_students",)
+    filter_horizontal = ("assigned_professors", "enrolled_students")
 
 
 @admin.register(Unidad)

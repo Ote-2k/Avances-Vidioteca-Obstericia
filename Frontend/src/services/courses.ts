@@ -24,6 +24,7 @@ interface BackendAsignatura {
 	description?: string;
 	cover_url?: string;
 	owner?: number | null;
+	assigned_professors?: number[];
 	enrolled_students?: number[];
 	published?: boolean;
 }
@@ -126,13 +127,16 @@ function mapResource(item: BackendRecurso, unitMap: Map<number, string>): Resour
 
 function mapAsignatura(item: BackendAsignatura): CourseSummary {
 	const ownerStr = item.owner ? String(item.owner) : undefined;
+	const professorUids = item.assigned_professors?.length
+		? item.assigned_professors.map(String)
+		: ownerStr ? [ownerStr] : [];
 	return {
 		id: String(item.id),
 		title: item.title || "Asignatura sin nombre",
 		description: item.description || "",
 		coverUrl: item.cover_url || "",
 		ownerUid: ownerStr,
-		professorUids: ownerStr ? [ownerStr] : [],
+		professorUids,
 		published: item.published !== false
 	};
 }
@@ -203,12 +207,13 @@ export async function getAssignmentTitle(assignmentId: string, role: UserRole, _
 /**
  * Crea una nueva asignatura en Django y una unidad inicial por defecto.
  */
-export async function createAssignment(title: string, _professorUids: string[], _coverLocalKey = ""): Promise<string> {
+export async function createAssignment(title: string, professorUids: string[], _coverLocalKey = ""): Promise<string> {
 	const created = await apiRequest<BackendAsignatura>("/api/asignaturas/", {
 		method: "POST",
 		body: JSON.stringify({
 			title,
 			description: "",
+			assigned_professors: professorUids.map(Number),
 			published: true
 		})
 	});
@@ -231,12 +236,12 @@ export async function renameAssignment(id: string, title: string): Promise<void>
 export async function updateAssignmentDetails(
 	id: string,
 	title: string,
-	_professorUids: string[],
+	professorUids: string[],
 	_coverLocalKey?: string
 ): Promise<void> {
 	await apiRequest(`/api/asignaturas/${id}/`, {
 		method: "PATCH",
-		body: JSON.stringify({ title })
+		body: JSON.stringify({ title, assigned_professors: professorUids.map(Number) })
 	});
 }
 

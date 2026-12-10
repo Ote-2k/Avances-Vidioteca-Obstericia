@@ -210,6 +210,26 @@ class RecursoApiTests(TestCase):
             [self.resource.pk, self.foreign_resource.pk],
         )
 
+    def test_assigned_professor_can_list_and_edit_assignment_resources(self):
+        self.assignment.assigned_professors.add(self.other_professor)
+        self.client.force_authenticate(self.other_professor)
+
+        list_response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": self.assignment.pk},
+        )
+        update_response = self.client.patch(
+            reverse("recurso-detail", args=(self.resource.pk,)),
+            {"title": "Editada por profesor asignado"},
+            format="json",
+        )
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertIn(self.resource.pk, {item["id"] for item in list_response.data})
+        self.assertEqual(update_response.status_code, 200)
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.title, "Editada por profesor asignado")
+
     def test_student_can_filter_resources_by_assignment(self):
         self.client.force_authenticate(self.student)
 

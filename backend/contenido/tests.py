@@ -292,6 +292,45 @@ class AsignaturaApiTests(TestCase):
         self.assertEqual(len(list_response.data["results"]), 1)
         self.assertEqual(update_response.status_code, status.HTTP_200_OK)
 
+    def test_admin_can_assign_professors_and_assigned_professors_can_read_assignment(self):
+        admin = User.objects.create_user(
+            email="admin@example.com",
+            password="Clave-segura-123",
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(admin)
+
+        create_response = self.client.post(
+            self.list_url,
+            {
+                "title": "Asignatura asignada",
+                "assigned_professors": [self.teacher.pk, self.other_teacher.pk],
+            },
+            format="json",
+        )
+
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        assignment_id = create_response.data["id"]
+        self.assertEqual(
+            create_response.data["assigned_professors"],
+            [self.teacher.pk, self.other_teacher.pk],
+        )
+        assignment = Asignatura.objects.get(pk=assignment_id)
+        self.assertEqual(assignment.owner, self.teacher)
+
+        self.client.force_authenticate(self.other_teacher)
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(
+            reverse("asignatura-detail", args=(assignment_id,)),
+        )
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["id"] for item in list_response.data["results"]],
+            [assignment_id],
+        )
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+
     def test_professor_cannot_delete_own_assignment(self):
         self.client.force_authenticate(self.teacher)
 
@@ -349,6 +388,19 @@ class UnidadApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         unit = Unidad.objects.get(name="Atención prenatal")
         self.assertEqual(unit.asignatura, self.assignment)
+        self.assertEqual(response.data["asignatura"], self.assignment.pk)
+
+    def test_assigned_professor_can_create_unit_in_assignment(self):
+        self.assignment.assigned_professors.add(self.other_teacher)
+        self.client.force_authenticate(self.other_teacher)
+
+        response = self.client.post(
+            self.list_url,
+            {"name": "Unidad asignada"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["asignatura"], self.assignment.pk)
 
     def test_professor_can_update_and_delete_owned_unit(self):

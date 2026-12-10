@@ -16,6 +16,13 @@ class Asignatura(models.Model):
         related_name="asignaturas_creadas",
         verbose_name="profesor propietario",
     )
+    assigned_professors = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="asignaturas_asignadas",
+        limit_choices_to={"role__in": ("profesor", "profesor_area")},
+        verbose_name="profesores asignados",
+    )
     enrolled_students = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         blank=True,

@@ -26,7 +26,10 @@ class CanManageOwnedAssignment(BasePermission):
             request.user.role == User.Role.ADMIN
             or (
                 request.user.role == User.Role.PROFESOR_AREA
-                and obj.owner_id == request.user.pk
+                and (
+                    obj.owner_id == request.user.pk
+                    or obj.assigned_professors.filter(pk=request.user.pk).exists()
+                )
             )
         )
 
@@ -49,4 +52,8 @@ class CanManageOwnedUnit(BasePermission):
         if request.method in SAFE_METHODS:
             return True
 
-        return request.user.role == User.Role.ADMIN or obj.asignatura.owner_id == request.user.pk
+        return (
+            request.user.role == User.Role.ADMIN
+            or obj.asignatura.owner_id == request.user.pk
+            or obj.asignatura.assigned_professors.filter(pk=request.user.pk).exists()
+        )

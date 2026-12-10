@@ -10,7 +10,10 @@ def can_access_assignment(user, assignment):
     if user.role == User.Role.ADMIN:
         return True
     if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-        return assignment.owner_id == user.pk
+        return (
+            assignment.owner_id == user.pk
+            or assignment.assigned_professors.filter(pk=user.pk).exists()
+        )
     if user.role == User.Role.ALUMNO:
         return assignment.published
     return False
@@ -59,6 +62,9 @@ class CanManageResource(BasePermission):
         return (
             request.user.role == User.Role.ADMIN
             or obj.unidad.asignatura.owner_id == request.user.pk
+            or obj.unidad.asignatura.assigned_professors.filter(
+                pk=request.user.pk,
+            ).exists()
         )
 
 
@@ -93,4 +99,7 @@ class CanManageResourceComment(BasePermission):
             request.user.role == User.Role.ADMIN
             or obj.autor_id == request.user.pk
             or obj.recurso.unidad.asignatura.owner_id == request.user.pk
+            or obj.recurso.unidad.asignatura.assigned_professors.filter(
+                pk=request.user.pk,
+            ).exists()
         )

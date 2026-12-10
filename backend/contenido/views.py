@@ -1,5 +1,6 @@
 """Vistas de la API para las asignaturas."""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
@@ -33,13 +34,31 @@ class AsignaturaViewSet(ModelViewSet):
         if user.role == User.Role.ADMIN:
             return Asignatura.objects.all()
         if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-            return Asignatura.objects.filter(owner=user)
+            return Asignatura.objects.filter(
+                Q(owner=user) | Q(assigned_professors=user),
+            ).distinct()
         if user.role == User.Role.ALUMNO:
             return Asignatura.objects.filter(published=True)
         return Asignatura.objects.none()
 
     def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        assigned_professors = serializer.validated_data.get("assigned_professors", [])
+        owner = (
+            assigned_professors[0]
+            if self.request.user.role == User.Role.ADMIN and assigned_professors
+            else self.request.user
+        )
+        serializer.save(owner=owner)
+
+    def perform_update(self, serializer):
+        assigned_professors = serializer.validated_data.get("assigned_professors")
+        if (
+            self.request.user.role == User.Role.ADMIN
+            and assigned_professors
+        ):
+            serializer.save(owner=assigned_professors[0])
+            return
+        serializer.save()
 
 
 class AssignmentScopedQuerysetMixin:
@@ -52,7 +71,9 @@ class AssignmentScopedQuerysetMixin:
         if user.role == User.Role.ADMIN:
             return Asignatura.objects.all()
         if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-            return Asignatura.objects.filter(owner=user)
+            return Asignatura.objects.filter(
+                Q(owner=user) | Q(assigned_professors=user),
+            ).distinct()
         if user.role == User.Role.ALUMNO:
             return Asignatura.objects.filter(published=True)
         return Asignatura.objects.none()

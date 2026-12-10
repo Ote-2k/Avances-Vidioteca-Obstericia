@@ -42,7 +42,10 @@ def visible_resources_for(user):
     if user.role == User.Role.ADMIN:
         return resources
     if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
-        return resources.filter(unidad__asignatura__owner=user)
+        return resources.filter(
+            Q(unidad__asignatura__owner=user)
+            | Q(unidad__asignatura__assigned_professors=user),
+        ).distinct()
     if user.role == User.Role.ALUMNO:
         return resources.filter(
             unidad__asignatura__published=True,
@@ -105,8 +108,11 @@ def visible_navigation_entries_for(entries, user):
     if user.role in (User.Role.PROFESOR, User.Role.PROFESOR_AREA):
         return entries.filter(
             Q(asignatura__owner=user)
+            | Q(asignatura__assigned_professors=user)
             | Q(unidad__asignatura__owner=user)
+            | Q(unidad__asignatura__assigned_professors=user)
             | Q(recurso__unidad__asignatura__owner=user)
+            | Q(recurso__unidad__asignatura__assigned_professors=user)
         )
     if user.role == User.Role.ALUMNO:
         return entries.filter(
