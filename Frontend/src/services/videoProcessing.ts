@@ -6,6 +6,10 @@
  */
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile } from "@ffmpeg/util";
+import {
+	validateConvertedVideoSize,
+	validateVideoSourceFile
+} from "./fileValidation";
 import coreURL from "@ffmpeg/core?url";
 import wasmURL from "@ffmpeg/core/wasm?url";
 
@@ -149,7 +153,7 @@ async function getFFmpeg(): Promise<FFmpeg> {
  * archivos temporales al finalizar.
  */
 export async function transcodeVideo(file: File, onProgress?: (progress: number) => void): Promise<Blob> {
-	if (file.size > 250 * 1024 * 1024) throw new Error("El video original supera el límite de 250 MB.");
+	validateVideoSourceFile(file);
 	onProgress?.(0);
 	const ffmpeg = await getFFmpeg();
 	const inputName = `input-${crypto.randomUUID()}.${file.name.split(".").pop() || "video"}`;
@@ -196,7 +200,7 @@ export async function transcodeVideo(file: File, onProgress?: (progress: number)
 		const output = await ffmpeg.readFile(outputName);
 		const videoBytes = typeof output === "string" ? new TextEncoder().encode(output) : Uint8Array.from(output);
 		const video = new Blob([videoBytes.buffer as ArrayBuffer], { type: "video/webm" });
-		if (video.size > 300 * 1024 * 1024) throw new Error("El video WebM convertido supera el límite de 300 MB.");
+		validateConvertedVideoSize(video.size);
 		return video;
 	} finally {
 		await Promise.all([inputName, outputName].map((name) => ffmpeg.deleteFile(name).catch(() => {})));

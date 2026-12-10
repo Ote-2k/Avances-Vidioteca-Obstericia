@@ -14,7 +14,16 @@ from recursos.models import (
     Popup,
     Recurso,
 )
+from recursos.file_validation import validate_video_upload
+from recursos.file_validation import validate_document_upload
 from usuarios.models import User
+
+
+WEBM_HEADER = (
+    b"\x1a\x45\xdf\xa3\x87"
+    b"\x42\x82\x84webm"
+    b"\x18\x53\x80\x67"
+)
 
 
 class RecursoModelTests(TestCase):
@@ -965,7 +974,7 @@ class RecursoApiTests(TestCase):
                     {
                         "video_file": SimpleUploadedFile(
                             "clase.webm",
-                            b"video de prueba",
+                            WEBM_HEADER,
                             content_type="video/webm",
                         ),
                         "video_url": "",
@@ -986,6 +995,79 @@ class RecursoApiTests(TestCase):
         self.assertEqual(url_response.status_code, 200)
         self.assertFalse(url_response.data["video_file"])
         self.assertEqual(url_response.data["video_url"], "https://example.com/clase")
+
+    def test_video_api_rejects_non_webm_content(self):
+        self.client.force_authenticate(self.professor)
+        response = self.client.patch(
+            reverse("recurso-detail", args=(self.resource.pk,)),
+            {
+                "video_file": SimpleUploadedFile(
+                    "clase.webm",
+                    b"esto no es un WebM",
+                    content_type="video/webm",
+                ),
+                "video_url": "",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("video_file", response.data)
+
+    def test_video_api_rejects_mismatched_extension_and_mime(self):
+        self.client.force_authenticate(self.professor)
+        response = self.client.patch(
+            reverse("recurso-detail", args=(self.resource.pk,)),
+            {
+                "video_file": SimpleUploadedFile(
+                    "clase.mp4",
+                    WEBM_HEADER,
+                    content_type="video/webm",
+                ),
+                "video_url": "",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("video_file", response.data)
+
+    def test_document_api_rejects_content_that_does_not_match_extension(self):
+        self.client.force_authenticate(self.professor)
+        response = self.client.post(
+            reverse("documento-list"),
+            {
+                "recurso": self.resource.pk,
+                "title": "Archivo falso",
+                "archivo": SimpleUploadedFile(
+                    "apuntes.pdf",
+                    b"esto no es un PDF",
+                    content_type="application/pdf",
+                ),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("archivo", response.data)
+
+    def test_video_validation_enforces_converted_upload_limit(self):
+        class OversizedUpload:
+            name = "clase.webm"
+            content_type = "video/webm"
+            size = 300 * 1024 * 1024 + 1
+
+        with self.assertRaisesMessage(ValueError, "límite de 300 MB"):
+            validate_video_upload(OversizedUpload())
+
+    def test_document_validation_enforces_upload_limit(self):
+        class OversizedUpload:
+            name = "apuntes.txt"
+            content_type = "text/plain"
+            size = 25 * 1024 * 1024 + 1
+
+        with self.assertRaisesMessage(ValueError, "límite de 25 MB"):
+            validate_document_upload(OversizedUpload())
 
 
 class RecursoAdminTests(TestCase):

@@ -273,6 +273,13 @@ documentos subidos se guardan en el almacenamiento configurado: R2 en
 producción y `media/` durante el desarrollo local; la base de datos conserva la
 ruta del objeto.
 
+El editor acepta videos fuente de hasta 250 MB y los convierte en el navegador
+a WebM. La API solo acepta la salida WebM, comprueba su encabezado de contenedor
+y limita el archivo recibido a 300 MB. Los documentos adjuntos se limitan a
+25 MB; la API contrasta la extensión y el contenido para PDF, Office, texto,
+PNG y JPEG. Estas validaciones del servidor son obligatorias aunque se omita el
+frontend.
+
 Cada recurso puede tener documentos/materiales adjuntos como archivos subidos
 o enlaces externos, y comentarios con respuestas. En desarrollo, Django guarda
 los archivos bajo `media/`; esa carpeta no se incluye en Git. En producción, el

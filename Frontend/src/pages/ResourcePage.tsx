@@ -7,7 +7,7 @@ import { FavoriteButton, useStudentNavigation } from "../components/StudentNavig
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { addResourceComment, createResourceDocument, createResourcePopup, deleteResource, deleteResourceDocument, deleteResourcePopup, getAssignmentTitle, getResource, getResourceComments, updateResource, updateResourceDocument, updateResourcePopup } from "../services/courses";
-import { validateDocumentFile } from "../services/fileValidation";
+import { validateDocumentFile, validateVideoSourceFile } from "../services/fileValidation";
 import { resourceNavigationItem } from "../services/studentNavigation";
 import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
@@ -262,6 +262,7 @@ export function ResourcePage() {
 		setThumbnailStatus("");
 		if (!file) return;
 		try {
+			validateVideoSourceFile(file);
 			setThumbnailStatus("Generando miniatura...");
 			const preview = await generateVideoThumbnail(file);
 			if (thumbnailRequestId.current === requestId) {

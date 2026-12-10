@@ -18,6 +18,7 @@ from .models import (
     Popup,
     Recurso,
 )
+from .file_validation import validate_document_upload, validate_video_upload
 from .permissions import can_access_assignment, can_access_resource, can_access_unit
 
 
@@ -56,10 +57,11 @@ class DocumentoSerializer(serializers.ModelSerializer):
                 {"url": "Usa un archivo adjunto o un enlace externo, no ambos."}
             )
         uploaded_file = attrs.get("archivo")
-        if uploaded_file and uploaded_file.size > 25 * 1024 * 1024:
-            raise serializers.ValidationError(
-                {"archivo": "El documento supera el límite de 25 MB."}
-            )
+        if uploaded_file:
+            try:
+                validate_document_upload(uploaded_file)
+            except ValueError as error:
+                raise serializers.ValidationError({"archivo": str(error)}) from error
         return attrs
 
     def update(self, instance, validated_data):
@@ -441,10 +443,11 @@ class RecursoSerializer(serializers.ModelSerializer):
                 {"video_url": "Usa un archivo de video o una URL externa, no ambos."}
             )
         uploaded_file = attrs.get("video_file")
-        if uploaded_file and uploaded_file.size > 300 * 1024 * 1024:
-            raise serializers.ValidationError(
-                {"video_file": "El video convertido supera el límite de 300 MB."}
-            )
+        if uploaded_file:
+            try:
+                validate_video_upload(uploaded_file)
+            except ValueError as error:
+                raise serializers.ValidationError({"video_file": str(error)}) from error
         return attrs
 
     def update(self, instance, validated_data):
