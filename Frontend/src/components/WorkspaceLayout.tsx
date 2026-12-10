@@ -4,7 +4,8 @@ import { StudentNavigationPanel, useStudentNavigation } from "./StudentNavigatio
 import universityLogo from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO.svg";
 
 /**
- * Layout base para todas las vistas internas de la videoteca.
+ * Layout base para páginas autenticadas: cabecera, identidad, navegación rápida
+ * y contenido. Las props opcionales agregan banner y enlace para volver.
  */
 export function WorkspaceLayout({ title, titleActions, children, bannerUrl, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; titleActions?: React.ReactNode; bannerUrl?: string; backHref?: string; backLabel?: string }>) {
 	const { profile, logout } = useAuth();

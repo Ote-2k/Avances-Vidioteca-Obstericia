@@ -15,6 +15,7 @@ interface BackendUserRecord {
 	role?: string;
 }
 
+/** Usuario con nombres preparados para la tabla administrativa. */
 interface ManagedUser {
 	uid: string;
 	email: string;
@@ -24,6 +25,7 @@ interface ManagedUser {
 	role: string;
 }
 
+/** Consola administrativa para gestionar cuentas, asignaturas y asignaciones docentes. */
 export function AdminPage() {
 	const { profile } = useAuth();
 	const [activeView, setActiveView] = useState<"home" | "assignments" | "users">("home");
@@ -63,6 +65,7 @@ export function AdminPage() {
 		`${user.displayName} ${user.email}`.toLowerCase().includes(search.toLowerCase())
 	);
 
+	/** Consulta usuarios y adapta los campos de Django al modelo de la pantalla. */
 	const loadUsers = async () => {
 		const raw = await apiRequest<BackendUserRecord[] | { results?: BackendUserRecord[] }>("/api/usuarios/");
 		const list = Array.isArray(raw) ? raw : Array.isArray(raw?.results) ? raw.results : [];
@@ -83,6 +86,7 @@ export function AdminPage() {
 		setUsersLoading(false);
 	};
 
+	/** Carga todas las asignaturas usando la vista administrativa del servicio. */
 	const loadAssignments = async () => {
 		const data = await listAssignments("admin", profile?.uid || "");
 		setAssignments(data);
@@ -130,6 +134,7 @@ export function AdminPage() {
 		else if (!assignmentDialogOpen && dialog.open) dialog.close();
 	}, [assignmentDialogOpen]);
 
+	/** Valida miniatura y profesores antes de crear la asignatura en la API. */
 	async function createNewAssignment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!assignmentTitle.trim() || !assignmentCover) return;
@@ -169,6 +174,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Inicializa el formulario de edición con los datos actuales de la asignatura. */
 	function startEditingAssignment(assignment: CourseSummary) {
 		setEditingAssignmentId(assignment.id);
 		setEditingAssignmentTitle(assignment.title);
@@ -178,6 +184,7 @@ export function AdminPage() {
 		setEditingAssignmentCover(null);
 	}
 
+	/** Descarta los valores temporales del formulario de edición de asignatura. */
 	function cancelEditingAssignment() {
 		setEditingAssignmentId("");
 		setEditingAssignmentTitle("");
@@ -185,6 +192,7 @@ export function AdminPage() {
 		setEditingAssignmentCover(null);
 	}
 
+	/** Persiste título, profesores y portada y sincroniza la fila local. */
 	async function saveAssignmentDetails(event: FormEvent<HTMLFormElement>, assignment: CourseSummary) {
 		event.preventDefault();
 		const title = editingAssignmentTitle.trim();
@@ -225,6 +233,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Pide confirmación y elimina la asignatura junto con su contenido asociado. */
 	async function removeAssignment(assignment: CourseSummary) {
 		if (!window.confirm(`¿Eliminar la asignatura “${assignment.title}” y todos sus recursos?`)) return;
 		setAssignmentActionBusyId(assignment.id);
@@ -241,6 +250,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Cambia el rol de una cuenta y vuelve a cargar la lista para reflejarlo. */
 	async function changeRole(uid: string, role: string) {
 		try {
 			await apiRequest(`/api/usuarios/manage/${uid}/`, {
@@ -255,6 +265,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Copia los datos actuales a los campos editables del usuario seleccionado. */
 	function startEditingUser(user: ManagedUser) {
 		setEditingUserId(user.uid);
 		setEditingUserEmail(user.email);
@@ -263,6 +274,7 @@ export function AdminPage() {
 		setEditingUserPassword("");
 	}
 
+	/** Envía los datos modificados; la contraseña vacía se interpreta en backend como sin cambio. */
 	async function saveUserDetails(event: FormEvent<HTMLFormElement>, user: ManagedUser) {
 		event.preventDefault();
 		try {
@@ -286,6 +298,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Elimina una cuenta tras confirmar y bloquea la eliminación del administrador activo. */
 	async function removeUser(uid: string) {
 		if (!window.confirm("¿Eliminar el perfil de este usuario?")) return;
 		if (uid === profile?.uid) {
@@ -302,6 +315,7 @@ export function AdminPage() {
 		}
 	}
 
+	/** Crea una cuenta docente mediante el endpoint administrativo de usuarios. */
 	async function createTeacher(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		try {

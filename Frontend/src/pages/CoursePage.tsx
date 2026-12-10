@@ -8,6 +8,7 @@ import { addCourseComment, createResource, deleteResource, getCourse, updateCour
 import { assignmentNavigationItem, unitNavigationItem } from "../services/studentNavigation";
 import type { CourseView } from "../services/courses";
 
+/** Vista de asignatura: unidades, recursos, comentarios y acciones docentes. */
 export function CoursePage() {
 	const { assignmentId } = useParams();
 	const { profile } = useAuth();
@@ -31,6 +32,7 @@ export function CoursePage() {
 	const isStudent = profile?.role === "alumno";
 	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;
+	/** Recupera la asignatura y actualiza el mensaje de estado de la página. */
 	const load = async () => {
 		if (!assignmentId || !profile) return;
 		const loaded = await getCourse(assignmentId, profile.role, profile.email);
@@ -49,6 +51,7 @@ export function CoursePage() {
 		else if (!unitDialogOpen && dialog.open) dialog.close();
 	}, [unitDialogOpen]);
 	useEffect(() => {
+		// El hash selecciona la unidad visitada; sin hash se registra la asignatura.
 		if (!canUseQuickNavigation || !assignmentId || !course || course.id !== assignmentId) return;
 		const visitKey = `${location.key}:${location.hash}`;
 		if (recordedVisit.current === visitKey) return;
@@ -70,6 +73,7 @@ export function CoursePage() {
 		void navigation?.recordVisit(entry);
 	}, [assignmentId, canUseQuickNavigation, course, location.hash, location.key, navigation?.recordVisit]);
 	useEffect(() => {
+		// Registra cambios de unidad visibles al desplazarse, no solo al abrir el curso.
 		if (!canUseQuickNavigation || !assignmentId || !course || course.id !== assignmentId || !("IntersectionObserver" in window)) return;
 		const observer = new IntersectionObserver((entries) => {
 			const visibleSection = entries
@@ -87,6 +91,7 @@ export function CoursePage() {
 		});
 		return () => observer.disconnect();
 	}, [assignmentId, canUseQuickNavigation, course, navigation?.recordVisit]);
+	/** Crea un recurso borrador en la unidad y navega directamente a su editor. */
 	async function createNewResource(unit: CourseView["units"][number]) {
 		if (!assignmentId || creatingResourceUnitId) return;
 		setCreatingResourceUnitId(unit.id);
@@ -100,6 +105,7 @@ export function CoursePage() {
 			setCreatingResourceUnitId(null);
 		}
 	}
+	/** Envía el nombre de la unidad y vuelve a cargar la asignatura al completarse. */
 	async function addUnit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!assignmentId || !course || !newUnit.trim() || unitSaving) return;
@@ -118,6 +124,7 @@ export function CoursePage() {
 			setUnitSaving(false);
 		}
 	}
+	/** Elimina una unidad solo si no contiene recursos asociados. */
 	async function removeUnit(unitId: string) {
 		if (!assignmentId || !course || unitId === "unidad-principal") return;
 		if (course.resources.some((resource) => resource.unitId === unitId)) {
@@ -130,6 +137,7 @@ export function CoursePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo eliminar la unidad."); }
 	}
+	/** Guarda un comentario de asignatura y lo añade a la conversación visible. */
 	async function addComment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!assignmentId || !profile || !commentText.trim()) return;
@@ -140,6 +148,7 @@ export function CoursePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo guardar el comentario."); }
 	}
+	/** Persiste una respuesta asociada al comentario de la asignatura indicado. */
 	async function replyToCourseComment(parentId: string, text: string) {
 		if (!assignmentId || !profile) return;
 		try {
@@ -148,6 +157,7 @@ export function CoursePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo enviar la respuesta."); throw error; }
 	}
+	/** Confirma la eliminación de un recurso y actualiza la vista desde el servidor. */
 	async function removeResource(resourceId: string, title: string) {
 		if (!assignmentId || !window.confirm(`¿Eliminar “${title}”?`)) return;
 		try {
@@ -156,6 +166,7 @@ export function CoursePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo eliminar el recurso."); }
 	}
+	/** Alterna el estado contraído de una unidad sin mutar el Set previo. */
 	function toggleUnit(unitId: string) {
 		setCollapsedUnits((current) => {
 			const updated = new Set(current);

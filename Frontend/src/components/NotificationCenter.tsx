@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
+/** Estructura de una notificación en memoria; aún no se sincroniza con una API. */
 interface NotificationItem {
 	id: string;
 	title: string;
@@ -10,13 +11,15 @@ interface NotificationItem {
 	date: number;
 }
 
+/** Estado de apertura y callback para comunicar el total sin leer. */
 interface NotificationCenterProps {
 	active: boolean;
 	onUnreadCountChange: (count: number) => void;
 }
 
 /**
- * Centro de notificaciones del usuario activo.
+ * Centro de notificaciones en memoria. Aún no tiene almacenamiento ni API,
+ * por lo que cambiar el estado leído solo afecta la sesión actual.
  */
 export function NotificationCenter({ active, onUnreadCountChange }: NotificationCenterProps) {
 	const { profile } = useAuth();
@@ -32,11 +35,13 @@ export function NotificationCenter({ active, onUnreadCountChange }: Notification
 		onUnreadCountChange(unread.length);
 	}, [onUnreadCountChange, unread.length]);
 
+	/** Marca un elemento como leído sin cambiar los demás. */
 	function markRead(item: NotificationItem) {
 		if (item.read) return;
 		setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, read: true } : entry)));
 	}
 
+	/** Marca todas las notificaciones cargadas en memoria como leídas. */
 	function markAllRead() {
 		if (!unread.length) return;
 		setItems((current) => current.map((entry) => ({ ...entry, read: true })));

@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
 
+/* Paleta, tipografía y reglas globales compartidas por todas las vistas. */
 :root {
 	font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif;
 	color: #101820;
@@ -27,6 +28,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .center-screen { display: grid; min-height: 100vh; place-items: center; color: var(--muted); }
+
+/* Pantallas de acceso, formularios y controles comunes. */
 .access-layout { display: grid; min-height: 100vh; grid-template-columns: minmax(0, 1.08fr) minmax(400px, .92fr); background: var(--surface); }
 .access-visual { display: flex; flex-direction: column; justify-content: space-between; min-height: 100vh; padding: clamp(32px, 5vw, 68px); color: white; background: linear-gradient(145deg, rgba(0, 70, 128, .82), rgba(0, 33, 71, .96)), url("/images/OBSTRETICIA.webp") center/cover; }
 .access-visual.login-visual { background-image: linear-gradient(145deg, rgba(0, 70, 128, .82), rgba(0, 33, 71, .96)), url("/images/IMG_7040.jpeg"); background-position: 64% center; }
@@ -56,6 +59,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .status { min-height: 1.2em; margin: 0; font-size: .86rem; }
 .form-footnote { margin: 0; font-size: .88rem; }
 .form-footnote a, .text-button { color: var(--blue); }
+
+/* Cabecera, panel rápido y estructura de las páginas autenticadas. */
 .workspace { min-height: 100vh; }
 .app-header { position: sticky; z-index: 5; top: 0; display: flex; min-height: 78px; align-items: center; justify-content: space-between; gap: 20px; padding: 10px max(24px, calc((100% - 1240px) / 2)); border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .96); box-shadow: 0 2px 12px rgba(16, 24, 32, .035); backdrop-filter: blur(12px); }
 .app-header.has-student-navigation { padding-left: 20px; }
@@ -108,6 +113,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .workspace-heading-with-actions .favorite-toggle { flex: 0 0 42px; }
 .empty-state { padding: 28px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .empty-state h2 { color: var(--ink); }
+
+/* Tarjetas, unidades y controles de administración de asignaturas. */
 .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
 .course-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 3px 12px rgba(16, 24, 32, .035); color: var(--ink); text-decoration: none; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
 .course-card:hover { transform: translateY(-3px); border-color: var(--silver-blue); box-shadow: var(--shadow); }
@@ -163,6 +170,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .resource-editor { max-width: 100%; }
 .resource-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .workspace-main > h1 .resource-title-field { flex: 1 1 320px; width: min(100%, 760px); min-width: 0; min-height: 1.35em; padding: 4px 8px; border: 1px solid #cbd6df; border-radius: 6px; background: white; color: var(--blue-dark); font: inherit; letter-spacing: inherit; }
+
+/* Formularios de edición y controles temporales del recurso. */
 .resource-visibility-select, .video-source-controls input, .video-source-controls select { min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }
 .resource-visibility-select { flex: 0 1 auto; max-width: 100%; font-size: .88rem; font-weight: 500; }
 .video-source-controls { display: grid; gap: 12px; margin: 0 0 16px; }
@@ -215,6 +224,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .resource-card-info small { color: var(--muted); }
 .resource-card > .button { margin: 0 16px 14px; }
 .resource-player { display: block; width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; margin: 18px 0 24px; border: 0; background: #191919; object-fit: contain; }
+
+/* Reproductor personalizado: controles, recorte, zoom y estados de interacción. */
 .player-shell.custom-video-player { overflow: hidden; width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; margin: 18px 0 24px; background: #101820; }
 .custom-video-player > .resource-player { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; margin: 0; object-fit: contain; will-change: transform; }
 .custom-video-player.zoom-mode > .resource-player { cursor: grab; }
@@ -276,6 +287,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .notification-item span { color: var(--muted); font-size: .88rem; }
 .notification-item.is-unread { border-left: 3px solid var(--blue); background: var(--blue-light); }
 .text-button { border: 0; background: transparent; cursor: pointer; font-weight: 600; }
+
+/* Capas de pop-up, documentos asociados, comentarios y navegación de materiales. */
 .player-shell { position: relative; }
 .video-popup { position: absolute; z-index: 2; width: min(300px, 72%); max-height: 75%; overflow: auto; padding: 14px; border: 1px solid rgba(255,255,255,.7); border-radius: 10px; background: rgba(255,255,255,.97); box-shadow: 0 8px 30px rgba(0,0,0,.28); transform: translate(-50%, -50%); }
 .video-popup.is-preview { border-color: #4fc47a; }
@@ -342,6 +355,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .assignment-cover-preview { width: min(100%, 360px); aspect-ratio: 16 / 9; border-radius: 8px; object-fit: cover; }
 .teacher-checkbox-group .muted { margin: 0; font-size: .86rem; }
 
+/* Ajustes de disposición para tabletas y teléfonos. */
 @media (max-width: 860px) {
 	.access-layout { grid-template-columns: 1fr; }
 	.access-visual { min-height: 230px; padding: 28px; }

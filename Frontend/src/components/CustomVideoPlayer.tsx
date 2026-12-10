@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 
+/** Contracto entre el reproductor y su página contenedora. */
 interface CustomVideoPlayerProps {
 	source: string;
 	poster?: string;
+	/** Inicio del tramo reproducible; normalmente proviene del recorte guardado. */
 	minimumTime?: number;
+	/** Fin opcional del tramo reproducible. */
 	maximumTime?: number;
+	/** Pausa externa activada, por ejemplo, mientras se muestra un pop-up. */
 	shouldPause?: boolean;
 	videoRef: RefObject<HTMLVideoElement | null>;
+	/** Notifica a la página la disponibilidad de metadatos del video. */
 	onLoadedMetadata: (video: HTMLVideoElement) => void;
+	/** Entrega el elemento para sincronizar pop-ups y otros eventos temporales. */
 	onTimeUpdate: (video: HTMLVideoElement) => void;
 	onSeeking?: () => void;
 	onSeeked?: (video: HTMLVideoElement, wasReversing: boolean) => void;
@@ -20,10 +26,16 @@ interface CustomVideoPlayerProps {
 	children?: ReactNode;
 }
 
+/** Velocidades visibles en el selector del reproductor. */
 const playbackSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** Límites comunes del zoom para evitar escalas inutilizables. */
 const minimumZoom = 1;
 const maximumZoom = 4;
 
+/**
+ * Reproductor con búsqueda, cuadro a cuadro, retroceso simulado, zoom,
+ * pantalla completa y controles de recorte accesibles por ratón y teclado.
+ */
 export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime, shouldPause = false, videoRef, onLoadedMetadata, onTimeUpdate, onSeeking, onSeeked, trimSelection, children }: CustomVideoPlayerProps) {
 	const playerRef = useRef<HTMLDivElement | null>(null);
 	const frameDuration = useRef(1 / 30);
@@ -63,12 +75,14 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 	}, [onTimeUpdate]);
 
 	useEffect(() => {
+		// La referencia evita reinstalar el listener cuando cambia el callback.
 		const updateFullscreenState = () => setFullscreen(document.fullscreenElement === playerRef.current);
 		document.addEventListener("fullscreenchange", updateFullscreenState);
 		return () => document.removeEventListener("fullscreenchange", updateFullscreenState);
 	}, []);
 
 	useEffect(() => {
+		// El listener global solo delega; la función vigente se guarda en una ref.
 		const handleKeyDown = (event: KeyboardEvent) => keyboardHandlerRef.current(event);
 		document.addEventListener("keydown", handleKeyDown);
 		return () => document.removeEventListener("keydown", handleKeyDown);
@@ -77,6 +91,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 	useEffect(() => {
 		const player = playerRef.current;
 		if (!player) return;
+		// Se instala como listener nativo para poder cancelar el scroll del navegador.
 		const handleWheel = (event: WheelEvent) => wheelHandlerRef.current(event);
 		player.addEventListener("wheel", handleWheel, { passive: false });
 		return () => player.removeEventListener("wheel", handleWheel);
@@ -95,6 +110,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		if (typeof video.requestVideoFrameCallback !== "function") return;
 		let callbackId = 0;
 		let previousFrame: { mediaTime: number; presentedFrames: number } | null = null;
+		/** Estima el tiempo por cuadro para que el avance cuadro a cuadro respete el video. */
 		const measureFrameDuration = (_now: number, metadata: VideoFrameCallbackMetadata) => {
 			if (previousFrame) {
 				const frameCount = metadata.presentedFrames - previousFrame.presentedFrames;
@@ -123,6 +139,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		let previousUpdate = performance.now();
 		let animationFrame = 0;
 		const lowerBound = Math.max(0, Math.min(minimumTime, duration));
+		/** Simula reproducción inversa desplazando currentTime con requestAnimationFrame. */
 		const updateReversePlayback = (now: number) => {
 			const elapsedMs = now - previousUpdate;
 			if (elapsedMs >= Math.max(16, frameDuration.current * 1000)) {
@@ -142,6 +159,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		return () => cancelAnimationFrame(animationFrame);
 	}, [duration, minimumTime, reversing, source, speed, videoRef]);
 
+	/** Alterna reproducción y cancela el modo inverso antes de avanzar. */
 	function togglePlayback() {
 		const video = videoRef.current;
 		if (!video) return;
@@ -157,6 +175,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		}
 	}
 
+	/** Busca una posición limitada al tramo visible del video. */
 	function seekTo(time: number) {
 		const video = videoRef.current;
 		if (!video || !Number.isFinite(time)) return;
@@ -167,11 +186,13 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		onTimeUpdateRef.current(video);
 	}
 
+	/** Desplaza la posición actual una cantidad relativa de segundos. */
 	function seekBy(seconds: number) {
 		const video = videoRef.current;
 		if (video) seekTo(video.currentTime + seconds);
 	}
 
+	/** Pausa y avanza o retrocede exactamente un cuadro estimado. */
 	function stepFrame(direction: -1 | 1) {
 		const video = videoRef.current;
 		if (!video || !displayedDuration) return;
@@ -183,6 +204,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		seekTo(Math.max(lowerBound, Math.min(upperBound, video.currentTime + direction * frameDuration.current)));
 	}
 
+	/** Inicia o detiene el retroceso simulado sin cruzar el límite inferior. */
 	function toggleReverse() {
 		const video = videoRef.current;
 		if (!video || !displayedDuration) return;
@@ -197,6 +219,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		setReversing(true);
 	}
 
+	/** Sincroniza el volumen del elemento de video con el control de rango. */
 	function changeVolume(value: string) {
 		const nextVolume = Number(value);
 		const video = videoRef.current;
@@ -207,6 +230,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		setMuted(video.muted);
 	}
 
+	/** Alterna el silencio nativo del elemento de video. */
 	function toggleMute() {
 		const video = videoRef.current;
 		if (!video) return;
@@ -214,6 +238,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		setMuted(video.muted);
 	}
 
+	/** Muestra controles y reinicia el temporizador para ocultarlos después. */
 	function showControls() {
 		setControlsVisible(true);
 		if (controlsHideTimeout.current !== null) window.clearTimeout(controlsHideTimeout.current);
@@ -223,6 +248,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		}, 3000);
 	}
 
+	/** Oculta controles salvo que el usuario esté arrastrando el video ampliado. */
 	function hideControls() {
 		if (dragRef.current) return;
 		setControlsVisible(false);
@@ -230,6 +256,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		controlsHideTimeout.current = null;
 	}
 
+	/** Usa la rueda para acercar o alejar solo cuando el panel de zoom está activo. */
 	function handleZoomWheel(event: WheelEvent) {
 		showControls();
 		if (!zoomControlsOpenRef.current) return;
@@ -239,6 +266,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		changeZoom(event.deltaY < 0 ? 1 : -1, event.clientX, event.clientY);
 	}
 
+	/** Inicia el arrastre del video si el zoom permite desplazamiento. */
 	function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
 		showControls();
 		if (!zoomControlsOpenRef.current || event.target !== videoRef.current || zoomRef.current.scale <= minimumZoom) return;
@@ -254,6 +282,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		event.currentTarget.setPointerCapture(event.pointerId);
 	}
 
+	/** Desplaza el video ampliado y limita el movimiento a sus bordes visibles. */
 	function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
 		showControls();
 		const drag = dragRef.current;
@@ -272,6 +301,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		setZoom(nextZoom);
 	}
 
+	/** Finaliza el arrastre y devuelve el control de puntero al navegador. */
 	function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
 		const drag = dragRef.current;
 		if (!drag || drag.pointerId !== event.pointerId) return;
@@ -282,6 +312,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		else hideControls();
 	}
 
+	/** Cambia la escala alrededor del puntero y recentra al volver al zoom base. */
 	function changeZoom(direction: -1 | 1, clientX?: number, clientY?: number) {
 		const player = playerRef.current;
 		if (!player) return;
@@ -305,12 +336,14 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		setZoom(nextZoom);
 	}
 
+	/** Cambia el estado que habilita rueda y arrastre para el zoom. */
 	function toggleZoomControls() {
 		const isOpen = !zoomControlsOpenRef.current;
 		zoomControlsOpenRef.current = isOpen;
 		setZoomControlsOpen(isOpen);
 	}
 
+	/** Entra o sale de pantalla completa y presenta errores del navegador. */
 	async function toggleFullscreen() {
 		const player = playerRef.current;
 		if (!player) return;
@@ -337,6 +370,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 	const trimStartPosition = segmentDuration > 0 ? ((trimStart - lowerBound) / segmentDuration) * 100 : 0;
 	const trimEndPosition = segmentDuration > 0 ? ((trimEnd - lowerBound) / segmentDuration) * 100 : 0;
 
+	/** Convierte la posición del puntero en un tiempo válido para cada extremo. */
 	function updateTrimHandleFromPointer(handle: "start" | "end", event: ReactPointerEvent<HTMLButtonElement>) {
 		if (!trimSelection || segmentDuration <= 0) return;
 		const track = event.currentTarget.parentElement;
@@ -349,6 +383,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		else trimSelection.onEndChange(Math.max(value, Math.min(upperBound, trimStart + 0.1)));
 	}
 
+	/** Permite ajustar el recorte con flechas, Home y End además del ratón. */
 	function handleTrimKeyDown(handle: "start" | "end", event: ReactKeyboardEvent<HTMLButtonElement>) {
 		if (!trimSelection) return;
 		const minimum = handle === "start" ? lowerBound : Math.min(upperBound, trimStart + 0.1);
@@ -371,6 +406,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		wheelHandlerRef.current = handleZoomWheel;
 	});
 
+	/** Mantiene accesos por teclado ligados al reproductor y evita capturar formularios. */
 	useEffect(() => {
 		keyboardHandlerRef.current = (event: KeyboardEvent) => {
 			const player = playerRef.current;
@@ -559,6 +595,7 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 	</div>;
 }
 
+/** Formatea segundos como mm:ss o hh:mm:ss para el indicador de progreso. */
 function formatVideoTime(seconds: number): string {
 	if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
 	const wholeSeconds = Math.floor(seconds);

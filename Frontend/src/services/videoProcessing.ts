@@ -12,9 +12,9 @@ import wasmURL from "@ffmpeg/core/wasm?url";
 let ffmpegPromise: Promise<FFmpeg> | null = null;
 
 /**
- * Generates a JPEG preview from a local video file or a directly playable URL.
- * YouTube links use YouTube's public thumbnail endpoint because embeds cannot be
- * captured to canvas across origins.
+ * Genera una miniatura JPEG de un archivo local o URL reproducible.
+ * YouTube usa su miniatura pública porque el navegador no permite capturar
+ * un iframe de otro origen en un canvas.
  */
 export async function generateVideoThumbnail(source: Blob | string): Promise<string> {
 	if (typeof source === "string") {
@@ -39,6 +39,7 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 	try {
 		await new Promise<void>((resolve, reject) => {
 			const timeout = window.setTimeout(() => reject(new Error("No se pudo cargar el video para generar la miniatura.")), 15000);
+			/** Retira listeners y timeout en todos los caminos de finalización. */
 			const cleanup = () => {
 				window.clearTimeout(timeout);
 				video.removeEventListener("loadedmetadata", onMetadata);
@@ -46,18 +47,22 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 				video.removeEventListener("seeked", onSeeked);
 				video.removeEventListener("error", onError);
 			};
+			/** Rechaza cargas con errores de decodificación del navegador. */
 			const onError = () => {
 				cleanup();
 				reject(new Error("No se pudo leer el video para generar la miniatura. Sube un archivo de video compatible."));
 			};
+			/** Completa la espera cuando el video alcanza el cuadro solicitado. */
 			const onSeeked = () => {
 				cleanup();
 				resolve();
 			};
+			/** Usa el primer cuadro disponible cuando no hay duración aprovechable. */
 			const onLoadedData = () => {
 				cleanup();
 				resolve();
 			};
+			/** Busca un cuadro cercano al inicio después de conocer la duración. */
 			const onMetadata = () => {
 				const captureAt = Number.isFinite(video.duration) && video.duration > 0.5
 					? Math.min(1, video.duration / 2)
@@ -98,6 +103,7 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 	}
 }
 
+/** Alternativa FFmpeg para archivos locales que el navegador no pudo capturar. */
 async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
 	const ffmpeg = await getFFmpeg();
 	const inputName = `thumbnail-${crypto.randomUUID()}`;
@@ -123,6 +129,7 @@ async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
 	}
 }
 
+/** Inicializa FFmpeg una sola vez; permite reintentar si la carga falla. */
 async function getFFmpeg(): Promise<FFmpeg> {
 	if (!ffmpegPromise) {
 		const ffmpeg = new FFmpeg();
@@ -137,7 +144,9 @@ async function getFFmpeg(): Promise<FFmpeg> {
 }
 
 /**
- * Convierte un video a WebM y devuelve el archivo para subirlo al backend.
+ * Convierte un video a WebM en el navegador para subirlo al backend.
+ * Informa progreso, conserva una cola breve de logs para errores y elimina
+ * archivos temporales al finalizar.
  */
 export async function transcodeVideo(file: File, onProgress?: (progress: number) => void): Promise<Blob> {
 	if (file.size > 250 * 1024 * 1024) throw new Error("El video original supera el límite de 250 MB.");
@@ -145,8 +154,10 @@ export async function transcodeVideo(file: File, onProgress?: (progress: number)
 	const ffmpeg = await getFFmpeg();
 	const inputName = `input-${crypto.randomUUID()}.${file.name.split(".").pop() || "video"}`;
 	const outputName = `output-${crypto.randomUUID()}.webm`;
+	/** Limita el progreso expuesto a un porcentaje entero entre 0 y 100. */
 	const handleProgress = ({ progress }: { progress: number }) => onProgress?.(Math.min(100, Math.max(0, Math.round(progress * 100))));
 	const ffmpegLogs: string[] = [];
+	/** Conserva solo los últimos mensajes para diagnosticar fallos de conversión. */
 	const handleLog = ({ message }: { message: string }) => {
 		ffmpegLogs.push(message);
 		if (ffmpegLogs.length > 20) ffmpegLogs.shift();

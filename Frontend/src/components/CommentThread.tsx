@@ -11,7 +11,9 @@ import type { CourseComment, UserProfile } from "../types";
 interface CommentThreadProps {
 	comments: CourseComment[];
 	profile: UserProfile;
+	/** Recibe el ID padre y el texto; el contenedor se ocupa de persistirlos. */
 	onReply: (parentId: string, text: string) => Promise<void>;
+	/** Si se proporciona, hace que las marcas horarias sean interactivas. */
 	onSeek?: (seconds: number) => void;
 }
 
@@ -44,6 +46,7 @@ export function CommentThread({ comments, profile, onReply, onSeek }: CommentThr
 	const [busy, setBusy] = useState(false);
 	const roots = comments.filter((comment) => !comment.parentId);
 
+	/** Envía una respuesta al comentario indicado y limpia el formulario al éxito. */
 	async function submitReply(event: FormEvent<HTMLFormElement>, parentId: string) {
 		event.preventDefault();
 		const text = replyText.trim();

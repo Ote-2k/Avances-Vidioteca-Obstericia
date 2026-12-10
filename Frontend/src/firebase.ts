@@ -1,8 +1,9 @@
 /**
- * Configuración central de Firebase para la aplicación React.
+ * Inicialización heredada de Firebase.
  *
- * Este archivo expone la instancia de autenticación y base de datos para que el
- * resto del proyecto pueda consumir servicios sin repetir la inicialización.
+ * La autenticación y los datos usados actualmente por las pantallas se manejan
+ * mediante la API de Django. Este módulo no tiene consumidores en src y se
+ * conserva para compatibilidad con código que pudiera volver a usar Firebase.
  */
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";

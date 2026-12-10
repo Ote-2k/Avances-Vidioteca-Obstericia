@@ -13,6 +13,7 @@ import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcess
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
 import type { CourseComment, ResourceMaterial, ResourcePopup, ResourceSummary } from "../types";
 
+/** Reproductor y editor de recurso, con comentarios, materiales y pop-ups temporizados. */
 export function ResourcePage() {
 	const { resourceId } = useParams();
 	const { assignmentId } = useParams();
@@ -76,6 +77,7 @@ export function ResourcePage() {
 	const isStudent = profile?.role === "alumno";
 	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;
+	/** Carga recurso, comentarios y título de asignatura; reinicia el estado del reproductor. */
 	const load = async () => {
 		if (!assignmentId || !resourceId || !profile) return;
 		setVideoDuration(0);
@@ -150,6 +152,10 @@ export function ResourcePage() {
 		textarea.style.height = "auto";
 		textarea.style.height = `${textarea.scrollHeight}px`;
 	}, [descriptionInput, activeVideoEditor]);
+	/**
+	 * Valida metadatos y recortes, procesa el video si hay uno nuevo y guarda
+	 * el recurso en la API. Los archivos grandes se comprimen antes de subirlos.
+	 */
 	async function save() {
 		if (!resource || !assignmentId || !resourceId || saveBusy) return;
 		setSaveBusy(true);
@@ -247,6 +253,7 @@ export function ResourcePage() {
 			setSaveStage("idle");
 		}
 	}
+	/** Genera una miniatura temporal y descarta resultados de selecciones anteriores. */
 	async function handleVideoFileChange(file: File | null) {
 		const requestId = ++thumbnailRequestId.current;
 		setSelectedVideoFile(file);
@@ -268,6 +275,7 @@ export function ResourcePage() {
 			}
 		}
 	}
+	/** Descarta cambios locales; si era un borrador, también elimina ese recurso. */
 	async function cancelEditing() {
 		if (!resource || !assignmentId || !resourceId || saveBusy) return;
 		if (!window.confirm("¿Estás seguro? Se descartarán los cambios pendientes. Los documentos ya guardados se conservarán.")) return;
@@ -281,6 +289,7 @@ export function ResourcePage() {
 			setStatus(error instanceof Error ? `No se pudieron descartar los cambios: ${error.message}` : "No se pudieron descartar los cambios.");
 		}
 	}
+	/** Crea un comentario del recurso y añade la respuesta del servidor al hilo. */
 	async function addComment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!profile || !assignmentId || !resourceId || !commentText.trim()) return;
@@ -291,6 +300,7 @@ export function ResourcePage() {
 		}
 		catch (error) { console.error(error); setStatus("No se pudo guardar el comentario."); }
 	}
+	/** Envía una respuesta manteniéndola vinculada al comentario padre. */
 	async function replyToResourceComment(parentId: string, text: string) {
 		if (!profile || !assignmentId || !resourceId) return;
 		try {
@@ -298,6 +308,7 @@ export function ResourcePage() {
 			setComments((previous) => [...previous, created]);
 		} catch (error) { console.error(error); setStatus("No se pudo enviar la respuesta."); throw error; }
 	}
+	/** Valida un archivo o enlace, lo guarda en la API y actualiza la lista de materiales. */
 	async function addMaterial(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!resource || !assignmentId || !resourceId) return;
@@ -346,6 +357,7 @@ export function ResourcePage() {
 			setStatus(error instanceof Error ? `No se pudo guardar el documento: ${error.message}` : "No se pudo guardar el documento.");
 		}
 	}
+	/** Elimina un documento y quita del estado los pop-ups que dependían de él. */
 	async function removeMaterial(materialId: string) {
 		if (!resource || !assignmentId || !resourceId) return;
 		try {
@@ -362,12 +374,14 @@ export function ResourcePage() {
 			setStatus(error instanceof Error ? `No se pudo eliminar el documento: ${error.message}` : "No se pudo eliminar el documento.");
 		}
 	}
+	/** Inicializa el formulario de edición según el material sea archivo o enlace. */
 	function openMaterialEditor(material: ResourceMaterial) {
 		setEditingMaterialId(material.id);
 		setEditingMaterialSource(material.isUploaded ? "file" : "url");
 		setEditingMaterialFileIsPdf(isPdfMaterial(material));
 		setEditingMaterialUrl(material.isUploaded ? "" : material.url || "");
 	}
+	/** Valida y persiste cambios del material, incluido reemplazar o limpiar un archivo. */
 	async function saveMaterial(event: FormEvent<HTMLFormElement>, materialId: string) {
 		event.preventDefault();
 		if (!resource || !assignmentId || !resourceId) return;
@@ -433,6 +447,7 @@ export function ResourcePage() {
 			setStatus(error instanceof Error ? `No se pudo actualizar el documento: ${error.message}` : "No se pudo actualizar el documento.");
 		}
 	}
+	/** Abre un formulario vacío de pop-up o cierra el formulario de creación actual. */
 	function toggleNewPopupForm() {
 		setPopupStatus(null);
 		if (popupFormOpen && editingPopupId === null) {
@@ -446,6 +461,7 @@ export function ResourcePage() {
 		setPopupFormOpen(true);
 	}
 
+	/** Carga un pop-up persistido en el formulario y en la vista previa del video. */
 	function openPopupForEditing(popup: ResourcePopup) {
 		setPopupStatus(null);
 		setEditingPopupId(popup.id);
@@ -454,6 +470,7 @@ export function ResourcePage() {
 		setPopupFormOpen(true);
 	}
 
+	/** Cierra el editor y limpia su selección y borrador de vista previa. */
 	function closePopupForm() {
 		setPopupFormOpen(false);
 		setEditingPopupId(null);
@@ -462,6 +479,7 @@ export function ResourcePage() {
 		setPopupPreviewDraft(null);
 	}
 
+	/** Mantiene una vista previa local; la persistencia ocurre al enviar el formulario. */
 	function handlePopupPreviewChange(event: FormEvent<HTMLFormElement>) {
 		const form = new FormData(event.currentTarget);
 		setPopupPreviewDraft((current) => {
@@ -488,6 +506,7 @@ export function ResourcePage() {
 		});
 	}
 
+	/** Valida tiempos y solapamientos, después crea o actualiza el pop-up en la API. */
 	async function addPopup(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (popupBusy) return;
@@ -569,6 +588,7 @@ export function ResourcePage() {
 			setPopupBusy(false);
 		}
 	}
+	/** Elimina el pop-up en el servidor antes de retirarlo del estado visible. */
 	async function removePopup(popupId: string) {
 		if (!resource || !assignmentId || !resourceId || popupBusy) return;
 		setPopupBusy(true);
@@ -585,6 +605,7 @@ export function ResourcePage() {
 			setPopupBusy(false);
 		}
 	}
+	/** Oculta el pop-up durante esta reproducción y reanuda si era interruptivo. */
 	function dismissPopup(popupId: string) {
 		const popup = resource?.popups.find((item) => item.id === popupId);
 		setDismissedPopups((current) => new Set(current).add(popupId));
@@ -596,12 +617,14 @@ export function ResourcePage() {
 			});
 		}
 	}
+	/** Pausa el video y lleva la atención al material asociado al pop-up. */
 	function openPopupMaterial(materialId: string) {
 		const material = resource?.materials.find((item) => item.id === materialId);
 		if (!material) return;
 		videoRef.current?.pause();
 		setRecentlyCreated({ type: "material", id: material.id });
 	}
+	/** Busca un segundo respetando los límites de recorte y el tipo de reproductor. */
 	function seekToVideo(seconds: number) {
 		const video = videoRef.current;
 		const loadedDuration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : videoDuration;
@@ -628,6 +651,7 @@ export function ResourcePage() {
 			frame.scrollIntoView({ behavior: "smooth", block: "center" });
 		}
 	}
+	/** Inicializa duración y posición usando el recorte o el timestamp compartido. */
 	function handleVideoLoadedMetadata(video: HTMLVideoElement) {
 		setVideoDuration(video.duration);
 		const sharedTimeValue = new URLSearchParams(location.search).get("t");
@@ -642,6 +666,7 @@ export function ResourcePage() {
 			seekToVideo(target);
 		}
 	}
+	/** Construye el enlace compartible y valida el timestamp opcional. */
 	function getResourceShareUrl(): string | null {
 		if (!resource || !assignmentId || !resourceId) return null;
 		const sharedUrl = new URL(window.location.href);
@@ -656,6 +681,7 @@ export function ResourcePage() {
 		}
 		return sharedUrl.toString();
 	}
+	/** Copia al portapapeles la URL validada del recurso. */
 	async function copyResourceLink() {
 		const shareUrl = getResourceShareUrl();
 		if (!shareUrl) return;
@@ -667,6 +693,7 @@ export function ResourcePage() {
 			setShareStatus("No se pudo copiar el enlace. Revisa los permisos del navegador.");
 		}
 	}
+	/** Usa Web Share cuando existe y copia el enlace como alternativa. */
 	async function shareResource() {
 		const shareUrl = getResourceShareUrl();
 		if (!shareUrl || !resource) return;
@@ -684,9 +711,11 @@ export function ResourcePage() {
 			setShareStatus("No se pudo compartir el recurso. Revisa los permisos del navegador.");
 		}
 	}
+	/** Evita tratar los saltos manuales como reproducción continua del video. */
 	function handleVideoSeeking() {
 		isSeekingVideoRef.current = true;
 	}
+	/** Detecta cruces de pop-ups, reinicios al retroceder y límites de recorte. */
 	function handleVideoTimeUpdate(video: HTMLVideoElement) {
 		const currentTime = video.currentTime;
 		if (isSeekingVideoRef.current) {
@@ -719,6 +748,7 @@ export function ResourcePage() {
 			return;
 		}
 	}
+	/** Sincroniza el tiempo tras una búsqueda y rearma pop-ups al volver atrás. */
 	function handleVideoSeeked(video: HTMLVideoElement, wasReversing = false) {
 		const currentTime = video.currentTime;
 		const previousTime = playbackTimeRef.current;
@@ -913,6 +943,7 @@ export function ResourcePage() {
 	</WorkspaceLayout>;
 }
 
+/** Convierte enlaces públicos de YouTube a URL de embed con posición inicial. */
 function toEmbedUrl(url: string, startTime?: number): string {
 	try {
 		const parsed = new URL(url);
@@ -932,6 +963,7 @@ function toEmbedUrl(url: string, startTime?: number): string {
 	return url;
 }
 
+/** Detecta colisiones entre intervalos visibles de pop-ups del mismo recurso. */
 function popupIntervalsOverlap(
 	first: Pick<ResourcePopup, "timestamp" | "pauseVideo" | "dismissAfter">,
 	second: Pick<ResourcePopup, "timestamp" | "pauseVideo" | "dismissAfter">

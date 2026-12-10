@@ -13,12 +13,14 @@ import type {
 	UserRole
 } from "../types";
 
+/** Composición completa que usa la página de una asignatura. */
 export interface CourseView extends CourseSummary {
 	units: CourseUnit[];
 	comments: CourseComment[];
 	resources: ResourceSummary[];
 }
 
+/** Representación Django de una asignatura, en snake_case y con IDs numéricos. */
 interface BackendAsignatura {
 	id: number;
 	title: string;
@@ -31,12 +33,14 @@ interface BackendAsignatura {
 	published?: boolean;
 }
 
+/** Campos devueltos por los endpoints de unidades. */
 interface BackendUnidad {
 	id: number;
 	asignatura: number;
 	name: string;
 }
 
+/** Campos devueltos por los endpoints de documentos. */
 interface BackendDocumento {
 	id: number;
 	recurso: number;
@@ -47,6 +51,7 @@ interface BackendDocumento {
 	url?: string;
 }
 
+/** Forma persistida de un pop-up en la API de recursos. */
 interface BackendPopup {
 	id: number;
 	recurso: number;
@@ -60,6 +65,7 @@ interface BackendPopup {
 	material: number | null;
 }
 
+/** Valores del formulario de documento antes de serializarlos para Django. */
 export interface ResourceDocumentChanges {
 	title: string;
 	description: string;
@@ -69,6 +75,7 @@ export interface ResourceDocumentChanges {
 	clearFile?: boolean;
 }
 
+/** Forma del comentario devuelto por la API, incluidos IDs de relaciones. */
 interface BackendComentario {
 	id: number;
 	recurso?: number;
@@ -80,6 +87,7 @@ interface BackendComentario {
 	created_at: string;
 }
 
+/** Representación Django de un recurso y sus relaciones serializadas. */
 interface BackendRecurso {
 	id: number;
 	unidad: number;
@@ -95,6 +103,7 @@ interface BackendRecurso {
 	comments?: BackendComentario[];
 }
 
+/** Campos mínimos de usuario necesarios al asociar estudiantes a asignaturas. */
 interface BackendUserItem {
 	id: number;
 	email: string;
@@ -103,12 +112,14 @@ interface BackendUserItem {
 	role?: string;
 }
 
+/** Normaliza listas DRF paginadas y no paginadas para los servicios de dominio. */
 function unwrapList<T>(payload: T[] | { results?: T[] }): T[] {
 	if (Array.isArray(payload)) return payload;
 	if (payload && Array.isArray(payload.results)) return payload.results;
 	return [];
 }
 
+/** Convierte documento de Django al formato utilizado por componentes React. */
 function mapMaterial(doc: BackendDocumento): ResourceMaterial {
 	return {
 		id: String(doc.id),
@@ -120,6 +131,7 @@ function mapMaterial(doc: BackendDocumento): ResourceMaterial {
 	};
 }
 
+/** Traduce campos snake_case del pop-up y sus relaciones al modelo frontend. */
 function mapPopup(item: BackendPopup): ResourcePopup {
 	return {
 		id: String(item.id),
@@ -134,6 +146,7 @@ function mapPopup(item: BackendPopup): ResourcePopup {
 	};
 }
 
+/** Convierte un comentario de API, incluyendo autor y vínculo de respuesta. */
 function mapComment(c: BackendComentario): CourseComment {
 	return {
 		id: String(c.id),
@@ -146,6 +159,7 @@ function mapComment(c: BackendComentario): CourseComment {
 	};
 }
 
+/** Adapta un recurso del backend y resuelve el nombre de su unidad. */
 function mapResource(item: BackendRecurso, unitMap: Map<number, string>): ResourceSummary {
 	return {
 		id: String(item.id),
@@ -162,10 +176,12 @@ function mapResource(item: BackendRecurso, unitMap: Map<number, string>): Resour
 		trimStart: typeof item.trim_start === "number" ? item.trim_start : 0,
 		trimEnd: typeof item.trim_end === "number" ? item.trim_end : null,
 		materials: Array.isArray(item.materials) ? item.materials.map(mapMaterial) : [],
+		// El detalle de recurso carga los pop-ups desde su endpoint independiente.
 		popups: []
 	};
 }
 
+/** Convierte la asignatura de API y combina propietario con profesores asignados. */
 function mapAsignatura(item: BackendAsignatura): CourseSummary {
 	const ownerStr = item.owner ? String(item.owner) : undefined;
 	const professorUids = item.assigned_professors?.length
@@ -183,7 +199,9 @@ function mapAsignatura(item: BackendAsignatura): CourseSummary {
 }
 
 /**
- * Devuelve la lista de asignaturas visibles según el rol del usuario.
+ * Devuelve asignaturas visibles para el rol: estudiantes solo publicadas y
+ * profesores solo propias o asignadas. El backend sigue siendo la autoridad
+ * para permisos; el filtrado local mantiene coherente la interfaz.
  */
 export async function listAssignments(role: UserRole, uid: string, _email = ""): Promise<CourseSummary[]> {
 	const raw = await apiRequest<BackendAsignatura[] | { results?: BackendAsignatura[] }>("/api/asignaturas/");
@@ -199,7 +217,8 @@ export async function listAssignments(role: UserRole, uid: string, _email = ""):
 }
 
 /**
- * Carga una asignatura completa con sus unidades y recursos.
+ * Carga asignatura, unidades, recursos y comentarios en paralelo. Devuelve null
+ * ante errores de acceso o cuando la asignatura no está publicada para alumnos.
  */
 export async function getCourse(assignmentId: string, role: UserRole, _email = ""): Promise<CourseView | null> {
 	try {
@@ -238,7 +257,10 @@ export async function getCourse(assignmentId: string, role: UserRole, _email = "
 	}
 }
 
+/** Recupera el título y respeta la visibilidad de asignaturas para estudiantes. */
+/** Recupera el título y respeta la visibilidad de asignaturas para estudiantes. */
 export async function getAssignmentTitle(assignmentId: string, role: UserRole, _email = ""): Promise<string | null> {
+	// Este acceso se usa en encabezados aislados; cualquier error se representa como ausencia.
 	try {
 		const courseData = await apiRequest<BackendAsignatura>(`/api/asignaturas/${assignmentId}/`);
 		if (role === "alumno" && courseData.published === false) return null;
@@ -248,9 +270,7 @@ export async function getAssignmentTitle(assignmentId: string, role: UserRole, _
 	}
 }
 
-/**
- * Crea una nueva asignatura en Django y una unidad inicial por defecto.
- */
+/** Crea una asignatura con portada, asigna docentes y crea su unidad inicial. */
 export async function createAssignment(title: string, professorUids: string[], coverFile: File): Promise<CourseSummary> {
 	const form = new FormData();
 	form.append("title", title);
@@ -271,6 +291,7 @@ export async function createAssignment(title: string, professorUids: string[], c
 	return mapAsignatura(created);
 }
 
+/** Cambia solo el título de la asignatura mediante PATCH. */
 export async function renameAssignment(id: string, title: string): Promise<void> {
 	await apiRequest(`/api/asignaturas/${id}/`, {
 		method: "PATCH",
@@ -278,6 +299,7 @@ export async function renameAssignment(id: string, title: string): Promise<void>
 	});
 }
 
+/** Actualiza título, profesores asignados y, opcionalmente, la portada. */
 export async function updateAssignmentDetails(
 	id: string,
 	title: string,
@@ -300,15 +322,14 @@ export async function updateAssignmentDetails(
 	return mapAsignatura(updated);
 }
 
+/** Elimina una asignatura; Django elimina sus unidades y recursos relacionados. */
 export async function deleteAssignment(id: string): Promise<void> {
 	await apiRequest(`/api/asignaturas/${id}/`, {
 		method: "DELETE"
 	});
 }
 
-/**
- * Crea un recurso dentro de una unidad de la asignatura.
- */
+/** Crea un borrador oculto; si la unidad aún no existe, la crea primero. */
 export async function createResource(assignmentId: string, unit: CourseUnit, title: string): Promise<string> {
 	let unitIdNum = Number(unit.id);
 
@@ -334,6 +355,7 @@ export async function createResource(assignmentId: string, unit: CourseUnit, tit
 	return String(created.id);
 }
 
+/** Carga un recurso y sus pop-ups; devuelve null si el alumno no puede verlo. */
 export async function getResource(_assignmentId: string, resourceId: string, role: UserRole): Promise<ResourceSummary | null> {
 	const [item, popupsRaw] = await Promise.all([
 		apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`),
@@ -344,6 +366,7 @@ export async function getResource(_assignmentId: string, resourceId: string, rol
 	return { ...resource, popups: unwrapList(popupsRaw).map(mapPopup) };
 }
 
+/** Crea un pop-up y devuelve el objeto con el ID generado por la base de datos. */
 export async function createResourcePopup(
 	resourceId: string,
 	popup: Omit<ResourcePopup, "id">
@@ -365,6 +388,7 @@ export async function createResourcePopup(
 	return mapPopup(created);
 }
 
+/** Actualiza un pop-up existente mediante PATCH y devuelve su estado canónico. */
 export async function updateResourcePopup(
 	popupId: string,
 	popup: Omit<ResourcePopup, "id">
@@ -385,10 +409,12 @@ export async function updateResourcePopup(
 	return mapPopup(updated);
 }
 
+/** Elimina un pop-up persistido en la API. */
 export async function deleteResourcePopup(popupId: string): Promise<void> {
 	await apiRequest(`/api/popups/${popupId}/`, { method: "DELETE" });
 }
 
+/** Serializa únicamente los campos modificados y admite subida o limpieza de video. */
 export async function updateResource(
 	_assignmentId: string,
 	resourceId: string,
@@ -426,6 +452,7 @@ export async function updateResource(
 	return null;
 }
 
+/** Crea material como multipart/form-data si es archivo o JSON si es enlace. */
 export async function createResourceDocument(
 	resourceId: string,
 	changes: ResourceDocumentChanges
@@ -454,6 +481,7 @@ export async function createResourceDocument(
 	return mapMaterial(result);
 }
 
+/** Actualiza metadatos y permite reemplazar archivo o limpiar el adjunto. */
 export async function updateResourceDocument(
 	documentId: string,
 	changes: ResourceDocumentChanges
@@ -481,16 +509,19 @@ export async function updateResourceDocument(
 	return mapMaterial(result);
 }
 
+/** Elimina un documento asociado a un recurso. */
 export async function deleteResourceDocument(documentId: string): Promise<void> {
 	await apiRequest(`/api/documentos/${documentId}/`, { method: "DELETE" });
 }
 
+/** Elimina un recurso por su ID; la asignatura solo forma parte de la firma común. */
 export async function deleteResource(_assignmentId: string, resourceId: string): Promise<void> {
 	await apiRequest(`/api/recursos/${resourceId}/`, {
 		method: "DELETE"
 	});
 }
 
+/** Publica un comentario de asignatura o una respuesta a otro comentario. */
 export async function addCourseComment(
 	assignmentId: string,
 	comment: Pick<CourseComment, "text" | "parentId">
@@ -508,6 +539,7 @@ export async function addCourseComment(
 	return mapComment(created);
 }
 
+/** Publica un comentario o respuesta asociado a un recurso. */
 export async function addResourceComment(
 	_assignmentId: string,
 	resourceId: string,
@@ -524,6 +556,7 @@ export async function addResourceComment(
 	return mapComment(created);
 }
 
+/** Recupera comentarios del detalle; devuelve una lista vacía si el recurso no está disponible. */
 export async function getResourceComments(_assignmentId: string, resourceId: string): Promise<CourseComment[]> {
 	try {
 		const item = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`);
@@ -533,6 +566,7 @@ export async function getResourceComments(_assignmentId: string, resourceId: str
 	}
 }
 
+/** Actualiza campos de asignatura y crea unidades nuevas aún no persistidas. */
 export async function updateCourse(
 	assignmentId: string,
 	changes: { title?: string; description?: string; units?: CourseUnit[] }
@@ -564,6 +598,7 @@ export async function updateCourse(
 	}
 }
 
+/** Resuelve correos a IDs de usuario y reemplaza la lista de alumnos inscritos. */
 export async function updateCourseStudents(assignmentId: string, emails: string[]): Promise<void> {
 	const normalized = new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean));
 	const usersRaw = await apiRequest<BackendUserItem[] | { results?: BackendUserItem[] }>("/api/usuarios/");

@@ -20,7 +20,7 @@ const StudentPage = lazy(() => import("./pages/StudentPage").then((module) => ({
 
 /**
  * Pantalla temporal mostrada mientras se resuelve la sesión activa.
- * Evita que la UI entre en estados inconsistentes durante la comprobación de Firebase Auth.
+ * Evita mostrar rutas protegidas antes de recuperar la sesión de Django.
  */
 function LoadingScreen() {
 	return <main className="center-screen"><p role="status">Verificando sesión...</p></main>;
@@ -39,21 +39,25 @@ function RoleGate({ roles, children }: { roles: UserRole[]; children: ReactNode 
 	return children;
 }
 
+/** Devuelve la ruta inicial correspondiente al rol normalizado. */
 function homeForRole(role: UserRole) {
 	return role === "admin" ? "/admin" : role === "profesor" ? "/profesor" : "/alumno";
 }
 
+/** Envía al usuario a su espacio o a la página de acceso mientras no haya sesión. */
 function LandingRedirect() {
 	const { user, profile, loading } = useAuth();
 	if (loading) return <LoadingScreen />;
 	return <Navigate to={user && profile ? homeForRole(profile.role) : "/login"} replace />;
 }
 
+/** Convierte enlaces antiguos con query string al formato actual de rutas. */
 function LegacyCourseRedirect() {
 	const [params] = useSearchParams();
 	return <Navigate to={`/profesor/asignaturas/${encodeURIComponent(params.get("asignatura") || "asignatura-1")}`} replace />;
 }
 
+/** Migra enlaces antiguos de recursos y conserva sus identificadores. */
 function LegacyResourceRedirect() {
 	const [params] = useSearchParams();
 	const assignmentId = encodeURIComponent(params.get("asignatura") || "asignatura-1");
@@ -61,6 +65,7 @@ function LegacyResourceRedirect() {
 	return <Navigate to={resourceId ? `/profesor/asignaturas/${assignmentId}/recursos/${encodeURIComponent(resourceId)}` : `/profesor/asignaturas/${assignmentId}`} replace />;
 }
 
+/** Declara las rutas y aplica el panel rápido solo a roles que lo utilizan. */
 export default function App() {
 	const { profile } = useAuth();
 	const routes = (

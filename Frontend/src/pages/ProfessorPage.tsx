@@ -6,10 +6,12 @@ import { useAuth } from "../context/AuthContext";
 import { listAssignments } from "../services/courses";
 import type { CourseSummary } from "../types";
 
+/** Página inicial docente con las asignaturas propias o asignadas. */
 export function ProfessorPage() {
 	const { profile } = useAuth();
 	const [courses, setCourses] = useState<CourseSummary[]>([]);
 	const [status, setStatus] = useState("Cargando asignaturas...");
+	/** Consulta las asignaturas accesibles por el perfil docente activo. */
 	const refresh = async () => {
 		if (!profile) return;
 		const items = await listAssignments("profesor", profile.uid);

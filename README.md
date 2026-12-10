@@ -46,6 +46,28 @@ Abre `http://localhost:5173/login`. La configuración local usa SQLite por
 defecto. Para conectar MySQL/TiDB, preparar Render, configurar TLS y R2, o
 ejecutar pruebas de carga, sigue [backend/README.md](./backend/README.md).
 
+## Pruebas del frontend
+
+Desde la raíz del proyecto, ejecuta las pruebas automatizadas de React y
+TypeScript con:
+
+```powershell
+npm.cmd ci --prefix Frontend
+npm.cmd --prefix Frontend test
+```
+
+La suite comprueba utilidades de validación y marcas de tiempo, la interacción
+de respuestas a comentarios y las operaciones del cliente de favoritos e
+historial. No requiere una API desplegada: las solicitudes del servicio se
+simulan para que cada prueba sea repetible. Para generar cobertura:
+
+```powershell
+npm.cmd --prefix Frontend run test:coverage
+```
+
+Estas pruebas no sustituyen las pruebas manuales de aceptación ni las pruebas
+de carga descritas en el README del backend.
+
 ## Rutas principales
 
 - `/login` y `/registro`: acceso y registro de estudiantes.

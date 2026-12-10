@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { listAssignments } from "../services/courses";
 import type { CourseSummary } from "../types";
 
+/** Catálogo de asignaturas publicadas disponibles para estudiantes. */
 export function StudentPage() {
 	const { profile } = useAuth();
 	const [courses, setCourses] = useState<CourseSummary[]>([]);

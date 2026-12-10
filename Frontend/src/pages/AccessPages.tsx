@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
 import universityLogoWhite from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO_BLANCO.svg";
 
+/** Estructura visual compartida por inicio de sesión y registro. */
 function AccessLayout({ title, subtitle, children, visualClassName }: React.PropsWithChildren<{ title: string; subtitle: string; visualClassName?: string }>) {
 	return (
 		<main className="access-layout">
@@ -23,6 +24,7 @@ function AccessLayout({ title, subtitle, children, visualClassName }: React.Prop
 	);
 }
 
+/** Presenta el formulario de acceso y redirige según el perfil autenticado. */
 export function LoginPage() {
 	const { user, profile, loading, error: authError, login } = useAuth();
 	const navigate = useNavigate();
@@ -35,6 +37,7 @@ export function LoginPage() {
 		return <Navigate to={profile.role === "admin" ? "/admin" : profile.role === "profesor" ? "/profesor" : "/alumno"} replace />;
 	}
 
+	/** Valida la sesión con el proveedor y navega al inicio de la app. */
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setBusy(true);
@@ -48,6 +51,7 @@ export function LoginPage() {
 		}
 	}
 
+	/** Informa cómo solicitar el restablecimiento cuando no existe flujo automático. */
 	function resetPassword() {
 		setStatus("Para restablecer tu contraseña, contacta al administrador de la videoteca.");
 	}
@@ -66,6 +70,7 @@ export function LoginPage() {
 	);
 }
 
+/** Permite a estudiantes crear cuenta con correo institucional y contraseña confirmada. */
 export function RegisterPage() {
 	const { register } = useAuth();
 	const [name, setName] = useState("");
@@ -76,6 +81,7 @@ export function RegisterPage() {
 	const [busy, setBusy] = useState(false);
 	const navigate = useNavigate();
 
+	/** Valida dominio y confirmación antes de enviar el registro a la API. */
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const normalizedEmail = email.trim().toLowerCase();

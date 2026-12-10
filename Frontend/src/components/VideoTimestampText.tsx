@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { parseVideoTimestamp } from "../services/videoTimestamps";
 
+/** Convierte marcas [mm:ss] del texto en controles que buscan el video. */
 export function VideoTimestampText({ text, onSeek }: { text: string; onSeek: (seconds: number) => void }) {
 	const timestampPattern = /\[(\d+:[0-5]\d(?::[0-5]\d)?)\]/g;
 	const content: ReactNode[] = [];

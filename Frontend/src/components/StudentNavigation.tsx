@@ -22,6 +22,7 @@ interface StudentNavigationContextValue {
 
 const StudentNavigationContext = createContext<StudentNavigationContextValue | null>(null);
 
+/** Carga datos de navegación del usuario y expone acciones al árbol de páginas. */
 export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{ uid: string }>) {
 	const [favorites, setFavorites] = useState<StudentNavigationItem[]>([]);
 	const [history, setHistory] = useState<StudentNavigationItem[]>([]);
@@ -46,6 +47,7 @@ export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{
 		return () => { active = false; };
 	}, [uid]);
 
+	/** Alterna el favorito y cambia el estado visible solo tras confirmar la API. */
 	const toggleFavorite = useCallback(async (item: StudentNavigationItem) => {
 		setError("");
 		try {
@@ -63,6 +65,7 @@ export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{
 		}
 	}, [favorites, uid]);
 
+	/** Registra una visita en el servidor y reemplaza la lista con su orden actual. */
 	const recordVisit = useCallback(async (item: StudentNavigationItem) => {
 		setError("");
 		try {
@@ -90,10 +93,12 @@ export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{
 	return <StudentNavigationContext.Provider value={value}>{children}</StudentNavigationContext.Provider>;
 }
 
+/** Devuelve el contexto de navegación o null si la vista no tiene proveedor. */
 export function useStudentNavigation() {
 	return useContext(StudentNavigationContext);
 }
 
+/** Botón accesible que refleja y alterna el estado de favorito del destino. */
 export function FavoriteButton({ item }: { item: StudentNavigationItem }) {
 	const navigation = useStudentNavigation();
 	if (!navigation) return null;
@@ -108,6 +113,7 @@ export function FavoriteButton({ item }: { item: StudentNavigationItem }) {
 	><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.43 1.07 6.25L12 17.13 6.38 20.1l1.07-6.25L2.9 9.4l6.3-.9L12 2.8z" /></svg></button>;
 }
 
+/** Panel lateral de historial y favoritos; conserva notificaciones desactivadas en UI. */
 export function StudentNavigationPanel({ collapsed = false }: { collapsed?: boolean }) {
 	const navigation = useStudentNavigation();
 	const [section, setSection] = useState<"history" | "favorites" | "notifications" | null>(null);

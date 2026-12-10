@@ -1,5 +1,6 @@
 import type { CourseSummary } from "../types";
 
+/** Muestra la portada de la asignatura o un marcador cuando falta. */
 export function CourseThumbnail({ course, className }: { course: CourseSummary; className?: string }) {
 	const coverUrl = course.coverUrl;
 	return coverUrl

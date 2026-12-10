@@ -2,6 +2,7 @@ import { apiRequest } from "./api";
 
 export type NavigationItemType = "asignatura" | "unidad" | "recurso";
 
+/** Destino con metadatos de navegación y, si viene del backend, su ID persistido. */
 export interface StudentNavigationItem {
 	key: string;
 	serverId?: string;
@@ -15,6 +16,7 @@ export interface StudentNavigationItem {
 	visitedAt?: number;
 }
 
+/** Construye un elemento de navegación hacia una asignatura. */
 export function assignmentNavigationItem(assignmentId: string, assignmentTitle: string): StudentNavigationItem {
 	return {
 		key: `asignatura:${assignmentId}`,
@@ -26,6 +28,7 @@ export function assignmentNavigationItem(assignmentId: string, assignmentTitle: 
 	};
 }
 
+/** Construye una clave y ruta estable para una unidad. */
 export function unitNavigationItem(assignmentId: string, assignmentTitle: string, unitId: string, unitTitle: string): StudentNavigationItem {
 	return {
 		key: `unidad:${assignmentId}:${unitId}`,
@@ -38,6 +41,7 @@ export function unitNavigationItem(assignmentId: string, assignmentTitle: string
 	};
 }
 
+/** Construye una clave y ruta estable para un recurso audiovisual. */
 export function resourceNavigationItem(assignmentId: string, assignmentTitle: string, resourceId: string, resourceTitle: string): StudentNavigationItem {
 	return {
 		key: `recurso:${assignmentId}:${resourceId}`,
@@ -50,6 +54,7 @@ export function resourceNavigationItem(assignmentId: string, assignmentTitle: st
 	};
 }
 
+/** Campos snake_case devueltos por los endpoints de favoritos e historial. */
 interface BackendNavigationItem {
 	id: number;
 	key?: string;
@@ -63,17 +68,20 @@ interface BackendNavigationItem {
 	visited_at?: string;
 }
 
+/** Admite tanto respuestas DRF paginadas como listas sin paginación. */
 function unwrapList<T>(payload: T[] | { results?: T[] }): T[] {
 	if (Array.isArray(payload)) return payload;
 	if (payload && Array.isArray(payload.results)) return payload.results;
 	return [];
 }
 
+/** Construye una clave estable para comparar el mismo destino en el frontend. */
 function navigationKey(type: NavigationItemType, assignmentId: string, targetId: string): string {
 	if (type === "asignatura") return `asignatura:${targetId}`;
 	return `${type}:${assignmentId}:${targetId}`;
 }
 
+/** Adapta el formato de la API al modelo camelCase usado por los componentes. */
 function mapNavigationItem(item: BackendNavigationItem): StudentNavigationItem {
 	const assignmentId = String(item.assignment_id);
 	const targetId = String(item.target_id);
@@ -93,6 +101,7 @@ function mapNavigationItem(item: BackendNavigationItem): StudentNavigationItem {
 	};
 }
 
+/** Obtiene y valida el ID requerido por los endpoints de navegación. */
 function getTargetId(item: StudentNavigationItem): number {
 	const targetId = Number(item.type === "asignatura" ? item.assignmentId : item.targetId);
 	if (!Number.isInteger(targetId) || targetId < 1) {
@@ -101,6 +110,7 @@ function getTargetId(item: StudentNavigationItem): number {
 	return targetId;
 }
 
+/** Carga favoritos e historial desde la sesión autenticada del backend. */
 export async function loadStudentNavigation(_uid: string): Promise<{
 	favorites: StudentNavigationItem[];
 	history: StudentNavigationItem[];
@@ -115,6 +125,7 @@ export async function loadStudentNavigation(_uid: string): Promise<{
 	};
 }
 
+/** Crea un favorito y devuelve la versión con su ID real de base de datos. */
 export async function saveStudentFavorite(
 	_uid: string,
 	item: StudentNavigationItem
@@ -126,6 +137,7 @@ export async function saveStudentFavorite(
 	return mapNavigationItem(saved);
 }
 
+/** Elimina del servidor el favorito identificado por su ID persistido. */
 export async function removeStudentFavorite(
 	_uid: string,
 	item: StudentNavigationItem
@@ -134,6 +146,7 @@ export async function removeStudentFavorite(
 	await apiRequest(`/api/favoritos/${item.serverId}/`, { method: "DELETE" });
 }
 
+/** Registra una visita y vuelve a leer la lista ordenada por el backend. */
 export async function recordStudentVisit(
 	_uid: string,
 	item: StudentNavigationItem

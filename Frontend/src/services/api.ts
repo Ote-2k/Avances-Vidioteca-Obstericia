@@ -1,13 +1,17 @@
+/** URL base compartida; permite reemplazar el backend mediante VITE_API_URL. */
 const DEFAULT_API_URL = "https://avances-vidioteca-obstericia.onrender.com";
 
+/** Origen del backend sin barras finales para construir rutas coherentes. */
 export const API_BASE_URL = (
 	import.meta.env.VITE_API_URL?.trim() || DEFAULT_API_URL
 ).replace(/\/+$/, "");
 
+/** Error HTTP tipado que conserva código y cuerpo de la respuesta del servidor. */
 export class ApiError extends Error {
 	readonly status: number;
 	readonly data: unknown;
 
+	/** Prefiere el detalle de DRF y conserva la respuesta para diagnóstico. */
 	constructor(status: number, data: unknown) {
 		const detail = (
 			typeof data === "object"
@@ -26,6 +30,7 @@ export class ApiError extends Error {
 	}
 }
 
+/** Lee respuestas vacías, JSON o texto sin asumir un formato único del backend. */
 async function readResponseBody(response: Response): Promise<unknown> {
 	if (response.status === 204) return undefined;
 	const body = await response.text();
@@ -38,6 +43,7 @@ async function readResponseBody(response: Response): Promise<unknown> {
 	}
 }
 
+/** Obtiene una cookie/token CSRF antes de enviar operaciones que cambian datos. */
 async function getCsrfToken(): Promise<string> {
 	const response = await fetch(`${API_BASE_URL}/api/usuarios/csrf/`, {
 		credentials: "include",
@@ -58,6 +64,10 @@ async function getCsrfToken(): Promise<string> {
 	return data.csrfToken;
 }
 
+/**
+ * Cliente HTTP común: envía cookies de sesión, CSRF y JSON, y convierte
+ * respuestas no exitosas en ApiError para que la interfaz pueda mostrarlas.
+ */
 export async function apiRequest<T>(
 	path: string,
 	options: RequestInit = {},
