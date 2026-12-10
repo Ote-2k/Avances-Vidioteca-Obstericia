@@ -4,10 +4,10 @@ import { useAuth } from "../context/AuthContext";
 import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
 import universityLogoWhite from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO_BLANCO.svg";
 
-function AccessLayout({ title, subtitle, children }: React.PropsWithChildren<{ title: string; subtitle: string }>) {
+function AccessLayout({ title, subtitle, children, visualClassName }: React.PropsWithChildren<{ title: string; subtitle: string; visualClassName?: string }>) {
 	return (
 		<main className="access-layout">
-			<section className="access-visual">
+			<section className={`access-visual${visualClassName ? ` ${visualClassName}` : ""}`}>
 				<img src={universityLogoWhite} alt="Universidad Central de Chile" />
 				<p>Obstetricia y Puericultura<br />Facultad de Medicina y Ciencias de la Salud</p>
 			</section>
@@ -53,7 +53,7 @@ export function LoginPage() {
 	}
 
 	return (
-		<AccessLayout title="Iniciar sesión" subtitle="Ingresa con tu cuenta institucional para continuar.">
+		<AccessLayout title="Iniciar sesión" subtitle="Ingresa con tu cuenta institucional para continuar." visualClassName="login-visual">
 			<form className="form-stack" onSubmit={submit}>
 				<label>Correo electrónico<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
 				<label>Contraseña<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>

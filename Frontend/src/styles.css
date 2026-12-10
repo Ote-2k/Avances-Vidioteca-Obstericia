@@ -29,6 +29,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .center-screen { display: grid; min-height: 100vh; place-items: center; color: var(--muted); }
 .access-layout { display: grid; min-height: 100vh; grid-template-columns: minmax(0, 1.08fr) minmax(400px, .92fr); background: var(--surface); }
 .access-visual { display: flex; flex-direction: column; justify-content: space-between; min-height: 100vh; padding: clamp(32px, 5vw, 68px); color: white; background: linear-gradient(145deg, rgba(0, 70, 128, .82), rgba(0, 33, 71, .96)), url("/images/OBSTRETICIA.webp") center/cover; }
+.access-visual.login-visual { background-image: linear-gradient(145deg, rgba(0, 70, 128, .82), rgba(0, 33, 71, .96)), url("/images/IMG_7040.jpeg"); background-position: 64% center; }
 .access-visual img { width: clamp(150px, 18vw, 220px); height: auto; object-fit: contain; object-position: left center; }
 .access-visual p { max-width: 440px; margin: 0; padding-left: 18px; border-left: 3px solid var(--silver-blue); font-size: clamp(1rem, 1.5vw, 1.2rem); font-weight: 500; line-height: 1.65; }
 .access-panel { display: grid; place-items: center; padding: 56px 36px; background: linear-gradient(180deg, #fff, #f8fafc); }
