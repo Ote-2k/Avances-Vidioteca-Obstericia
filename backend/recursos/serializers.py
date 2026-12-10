@@ -4,6 +4,7 @@ import math
 
 from django.db.models import Q
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from contenido.models import Asignatura, Unidad
@@ -297,6 +298,17 @@ class HistorialEntradaSerializer(serializers.Serializer):
         target_field = validated_data["target_field"]
         with transaction.atomic():
             User.objects.select_for_update().get(pk=user.pk)
+            existing_entry = HistorialEntrada.objects.filter(
+                usuario=user,
+                **{target_field: target},
+            ).first()
+            if existing_entry:
+                HistorialEntrada.objects.filter(pk=existing_entry.pk).update(
+                    visited_at=timezone.now(),
+                )
+                existing_entry.refresh_from_db(fields=("visited_at",))
+                return existing_entry
+
             entry = HistorialEntrada.objects.create(
                 usuario=user,
                 **{target_field: target},

@@ -1,7 +1,10 @@
+import { apiRequest } from "./api";
+
 export type NavigationItemType = "asignatura" | "unidad" | "recurso";
 
 export interface StudentNavigationItem {
 	key: string;
+	serverId?: string;
 	type: NavigationItemType;
 	assignmentId: string;
 	targetId?: string;
@@ -47,53 +50,100 @@ export function resourceNavigationItem(assignmentId: string, assignmentTitle: st
 	};
 }
 
-const favoritesStorageKey = (uid: string) => `videoteca:favorites:${uid}`;
-const historyStorageKey = (uid: string) => `videoteca:history:${uid}`;
-
-function readItems(key: string): StudentNavigationItem[] {
-	try {
-		const raw = window.localStorage.getItem(key);
-		if (!raw) return [];
-		const parsed = JSON.parse(raw);
-		return Array.isArray(parsed) ? (parsed as StudentNavigationItem[]) : [];
-	} catch {
-		return [];
-	}
+interface BackendNavigationItem {
+	id: number;
+	key?: string;
+	type: NavigationItemType;
+	target_id: number;
+	assignment_id: number;
+	assignment_title: string;
+	title: string;
+	href: string;
+	saved_at?: string;
+	visited_at?: string;
 }
 
-function writeItems(key: string, items: StudentNavigationItem[]): void {
-	try {
-		window.localStorage.setItem(key, JSON.stringify(items));
-	} catch {
-		// Ignora errores de cuota de almacenamiento
-	}
+function unwrapList<T>(payload: T[] | { results?: T[] }): T[] {
+	if (Array.isArray(payload)) return payload;
+	if (payload && Array.isArray(payload.results)) return payload.results;
+	return [];
 }
 
-export async function loadStudentNavigation(uid: string): Promise<{
+function navigationKey(type: NavigationItemType, assignmentId: string, targetId: string): string {
+	if (type === "asignatura") return `asignatura:${targetId}`;
+	return `${type}:${assignmentId}:${targetId}`;
+}
+
+function mapNavigationItem(item: BackendNavigationItem): StudentNavigationItem {
+	const assignmentId = String(item.assignment_id);
+	const targetId = String(item.target_id);
+	const savedAt = item.saved_at ? Date.parse(item.saved_at) : undefined;
+	const visitedAt = item.visited_at ? Date.parse(item.visited_at) : undefined;
+	return {
+		key: item.key || navigationKey(item.type, assignmentId, targetId),
+		serverId: String(item.id),
+		type: item.type,
+		assignmentId,
+		...(item.type === "asignatura" ? {} : { targetId }),
+		assignmentTitle: item.assignment_title,
+		title: item.title,
+		href: item.href,
+		...(savedAt !== undefined && Number.isFinite(savedAt) ? { savedAt } : {}),
+		...(visitedAt !== undefined && Number.isFinite(visitedAt) ? { visitedAt } : {})
+	};
+}
+
+function getTargetId(item: StudentNavigationItem): number {
+	const targetId = Number(item.type === "asignatura" ? item.assignmentId : item.targetId);
+	if (!Number.isInteger(targetId) || targetId < 1) {
+		throw new Error("No se pudo determinar el contenido que se guardará.");
+	}
+	return targetId;
+}
+
+export async function loadStudentNavigation(_uid: string): Promise<{
 	favorites: StudentNavigationItem[];
 	history: StudentNavigationItem[];
 }> {
-	const favorites = readItems(favoritesStorageKey(uid)).sort(
-		(left, right) => (right.savedAt || 0) - (left.savedAt || 0)
+	const [favoritesRaw, historyRaw] = await Promise.all([
+		apiRequest<BackendNavigationItem[] | { results?: BackendNavigationItem[] }>("/api/favoritos/"),
+		apiRequest<BackendNavigationItem[] | { results?: BackendNavigationItem[] }>("/api/historial/")
+	]);
+	return {
+		favorites: unwrapList(favoritesRaw).map(mapNavigationItem),
+		history: unwrapList(historyRaw).map(mapNavigationItem)
+	};
+}
+
+export async function saveStudentFavorite(
+	_uid: string,
+	item: StudentNavigationItem
+): Promise<StudentNavigationItem> {
+	const saved = await apiRequest<BackendNavigationItem>("/api/favoritos/", {
+		method: "POST",
+		body: JSON.stringify({ type: item.type, target_id: getTargetId(item) })
+	});
+	return mapNavigationItem(saved);
+}
+
+export async function removeStudentFavorite(
+	_uid: string,
+	item: StudentNavigationItem
+): Promise<void> {
+	if (!item.serverId) throw new Error("No se encontró el identificador del favorito en el servidor.");
+	await apiRequest(`/api/favoritos/${item.serverId}/`, { method: "DELETE" });
+}
+
+export async function recordStudentVisit(
+	_uid: string,
+	item: StudentNavigationItem
+): Promise<StudentNavigationItem[]> {
+	await apiRequest<BackendNavigationItem>("/api/historial/", {
+		method: "POST",
+		body: JSON.stringify({ type: item.type, target_id: getTargetId(item) })
+	});
+	const historyRaw = await apiRequest<BackendNavigationItem[] | { results?: BackendNavigationItem[] }>(
+		"/api/historial/"
 	);
-	const history = readItems(historyStorageKey(uid));
-	return { favorites, history };
-}
-
-export async function saveStudentFavorite(uid: string, item: StudentNavigationItem): Promise<void> {
-	const current = readItems(favoritesStorageKey(uid)).filter((entry) => entry.key !== item.key);
-	writeItems(favoritesStorageKey(uid), [{ ...item, savedAt: Date.now() }, ...current]);
-}
-
-export async function removeStudentFavorite(uid: string, key: string): Promise<void> {
-	const current = readItems(favoritesStorageKey(uid)).filter((entry) => entry.key !== key);
-	writeItems(favoritesStorageKey(uid), current);
-}
-
-export async function recordStudentVisit(uid: string, item: StudentNavigationItem): Promise<StudentNavigationItem[]> {
-	const visitedItem = { ...item, visitedAt: Date.now() };
-	const entries = readItems(historyStorageKey(uid));
-	const updatedEntries = [visitedItem, ...entries].slice(0, 10);
-	writeItems(historyStorageKey(uid), updatedEntries);
-	return updatedEntries;
+	return unwrapList(historyRaw).map(mapNavigationItem);
 }

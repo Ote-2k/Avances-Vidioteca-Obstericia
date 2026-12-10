@@ -39,6 +39,7 @@ export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{
 			setHistory(navigation.history);
 		}).catch((loadError: unknown) => {
 			console.error("No se pudieron cargar favoritos e historial:", loadError);
+			if (active) setError("No se pudieron cargar favoritos e historial.");
 		}).finally(() => {
 			if (active) setLoading(false);
 		});
@@ -48,12 +49,13 @@ export function StudentNavigationProvider({ uid, children }: PropsWithChildren<{
 	const toggleFavorite = useCallback(async (item: StudentNavigationItem) => {
 		setError("");
 		try {
-			if (favorites.some((favorite) => favorite.key === item.key)) {
-				await removeStudentFavorite(uid, item.key);
+			const existingFavorite = favorites.find((favorite) => favorite.key === item.key);
+			if (existingFavorite) {
+				await removeStudentFavorite(uid, existingFavorite);
 				setFavorites((current) => current.filter((favorite) => favorite.key !== item.key));
 			} else {
-				await saveStudentFavorite(uid, item);
-				setFavorites((current) => [item, ...current.filter((favorite) => favorite.key !== item.key)]);
+				const savedFavorite = await saveStudentFavorite(uid, item);
+				setFavorites((current) => [savedFavorite, ...current.filter((favorite) => favorite.key !== item.key)]);
 			}
 		} catch (saveError) {
 			console.error("No se pudo actualizar el favorito:", saveError);

@@ -456,20 +456,51 @@ class RecursoApiTests(TestCase):
     def test_history_keeps_only_the_ten_most_recent_visits(self):
         self.client.force_authenticate(self.student)
         history_url = reverse("historial-list")
-        payload = {"type": "recurso", "target_id": self.resource.pk}
+        resources = [self.resource]
+        resources.extend(
+            Recurso.objects.create(
+                unidad=self.unit,
+                title=f"Recurso {index}",
+                creador=self.professor,
+                is_draft=False,
+            )
+            for index in range(11)
+        )
+        recorded_ids = []
 
-        for _ in range(12):
-            response = self.client.post(history_url, payload, format="json")
+        for resource in resources:
+            response = self.client.post(
+                history_url,
+                {"type": "recurso", "target_id": resource.pk},
+                format="json",
+            )
             self.assertEqual(response.status_code, 201)
+            recorded_ids.append(response.data["id"])
 
         list_response = self.client.get(history_url)
         ids = [item["id"] for item in list_response.data]
 
         self.assertEqual(len(ids), 10)
-        self.assertEqual(ids, sorted(ids, reverse=True))
+        self.assertEqual(set(ids), set(recorded_ids[-10:]))
         self.assertEqual(
             HistorialEntrada.objects.filter(usuario=self.student).count(),
             10,
+        )
+
+    def test_history_updates_existing_target_instead_of_duplicating(self):
+        self.client.force_authenticate(self.student)
+        history_url = reverse("historial-list")
+        payload = {"type": "recurso", "target_id": self.resource.pk}
+
+        first_response = self.client.post(history_url, payload, format="json")
+        second_response = self.client.post(history_url, payload, format="json")
+
+        self.assertEqual(first_response.status_code, 201)
+        self.assertEqual(second_response.status_code, 201)
+        self.assertEqual(first_response.data["id"], second_response.data["id"])
+        self.assertEqual(
+            HistorialEntrada.objects.filter(usuario=self.student).count(),
+            1,
         )
 
     def test_history_is_private_and_hides_content_that_is_no_longer_available(self):

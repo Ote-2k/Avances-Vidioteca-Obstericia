@@ -292,7 +292,8 @@ La API registra estos endpoints en el API Root:
   enlaces desde los datos guardados.
 - `/api/historial/`: permite listar las últimas 10 visitas y registrar una nueva
   visita a una asignatura, unidad o recurso accesible. El historial es privado
-  por usuario, conserva visitas repetidas y descarta las entradas más antiguas.
+  por usuario, actualiza la fecha si se vuelve a visitar el mismo destino y
+  descarta los destinos menos recientes cuando supera el límite de 10.
 - `/api/documentos/`: gestión de archivos y enlaces de apoyo asociados a un
   recurso accesible; la edición corresponde al profesor propietario o al rol
   `admin`.
