@@ -1,6 +1,8 @@
+import json
+
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import FieldDoesNotExist
-from django.test import TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
@@ -166,6 +168,167 @@ class UserProfileApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.redirect_chain, [("/api/", 302)])
         self.assertContains(response, "asignaturas")
+
+
+class SessionAuthApiTests(TestCase):
+    def setUp(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.user = User.objects.create_user(
+            email="alumna@example.com",
+            password="Clave-segura-123",
+            first_name="Ana",
+            last_name="Ejemplo",
+        )
+        self.csrf_url = reverse("usuarios:csrf")
+        self.login_url = reverse("usuarios:session-login")
+        self.logout_url = reverse("usuarios:session-logout")
+        self.profile_url = reverse("usuarios:current-user")
+
+    def get_csrf_token(self):
+        response = self.client.get(self.csrf_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("csrftoken", response.cookies)
+        return response.json()["csrfToken"]
+
+    def post_json(self, url, payload, csrf_token=None):
+        headers = {}
+        if csrf_token:
+            headers["HTTP_X_CSRFTOKEN"] = csrf_token
+        return self.client.post(
+            url,
+            data=json.dumps(payload),
+            content_type="application/json",
+            **headers,
+        )
+
+    def test_csrf_endpoint_returns_token_and_sets_cookie(self):
+        response = self.client.get(self.csrf_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.json()["csrfToken"])
+        self.assertIn("csrftoken", response.cookies)
+
+    def test_login_requires_csrf_token(self):
+        response = self.post_json(
+            self.login_url,
+            {"email": self.user.email, "password": "Clave-segura-123"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_registration_requires_csrf_token(self):
+        response = self.post_json(
+            reverse("usuarios:register"),
+            {
+                "name": "Nueva Alumna",
+                "email": "nueva@example.com",
+                "password": "Clave-segura-123",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(User.objects.filter(email="nueva@example.com").exists())
+
+    def test_login_returns_profile_and_creates_session(self):
+        csrf_token = self.get_csrf_token()
+
+        response = self.post_json(
+            self.login_url,
+            {"email": self.user.email, "password": "Clave-segura-123"},
+            csrf_token,
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["email"], self.user.email)
+        self.assertEqual(response.json()["role"], User.Role.ALUMNO)
+        self.assertNotIn("password", response.json())
+
+        profile_response = self.client.get(self.profile_url)
+        self.assertEqual(profile_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(profile_response.json()["id"], self.user.pk)
+
+    def test_login_rejects_invalid_credentials(self):
+        csrf_token = self.get_csrf_token()
+
+        response = self.post_json(
+            self.login_url,
+            {"email": self.user.email, "password": "incorrecta"},
+            csrf_token,
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(
+            self.client.get(self.profile_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_login_rejects_invalid_payload(self):
+        csrf_token = self.get_csrf_token()
+
+        response = self.post_json(
+            self.login_url,
+            {"email": self.user.email},
+            csrf_token,
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_logout_requires_csrf_and_ends_session(self):
+        csrf_token = self.get_csrf_token()
+        login_response = self.post_json(
+            self.login_url,
+            {"email": self.user.email, "password": "Clave-segura-123"},
+            csrf_token,
+        )
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+        missing_token_response = self.post_json(self.logout_url, {})
+        self.assertEqual(
+            missing_token_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        csrf_token = self.get_csrf_token()
+        logout_response = self.post_json(self.logout_url, {}, csrf_token)
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.get(self.profile_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+
+class CorsApiTests(TestCase):
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["https://frontend.example"],
+        CORS_ALLOW_CREDENTIALS=True,
+    )
+    def test_preflight_allows_configured_frontend_with_credentials(self):
+        response = Client().options(
+            reverse("usuarios:session-login"),
+            HTTP_ORIGIN="https://frontend.example",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type,x-csrftoken",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "https://frontend.example",
+        )
+        self.assertEqual(response["Access-Control-Allow-Credentials"], "true")
+        self.assertIn("POST", response["Access-Control-Allow-Methods"])
+
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["https://frontend.example"],
+        CORS_ALLOW_CREDENTIALS=True,
+    )
+    def test_cors_does_not_allow_unlisted_origin(self):
+        response = Client().get(
+            reverse("usuarios:csrf"),
+            HTTP_ORIGIN="https://untrusted.example",
+        )
+
+        self.assertNotIn("Access-Control-Allow-Origin", response)
 
 
 class UserListApiTests(TestCase):

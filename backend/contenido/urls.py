@@ -5,12 +5,22 @@ from django.urls import path
 
 from .views import AsignaturaViewSet, UnidadDetailView, UnidadListCreateView
 from usuarios.views import UserListViewSet
-from recursos.views import ComentarioViewSet, DocumentoViewSet, RecursoViewSet
+from recursos.views import (
+    ComentarioViewSet,
+    DocumentoViewSet,
+    FavoritoViewSet,
+    HistorialViewSet,
+    PopupViewSet,
+    RecursoViewSet,
+)
 
 router = DefaultRouter()
 router.register("asignaturas", AsignaturaViewSet, basename="asignatura")
 router.register("usuarios", UserListViewSet, basename="user")
 router.register("recursos", RecursoViewSet, basename="recurso")
+router.register("popups", PopupViewSet, basename="popup")
+router.register("favoritos", FavoritoViewSet, basename="favorito")
+router.register("historial", HistorialViewSet, basename="historial")
 router.register("documentos", DocumentoViewSet, basename="documento")
 router.register("comentarios", ComentarioViewSet, basename="comentario")
 

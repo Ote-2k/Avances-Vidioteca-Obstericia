@@ -12,196 +12,349 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Carga variables desde .env en entorno local
-load_dotenv(BASE_DIR / '.env')
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-3slqx(+1hbfqtp6lr-k6j&c5u9!(=$dq0xnbt87yp0utzr_mu)'
-)
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-
-ALLOWED_HOSTS = ['*']
+load_dotenv(BASE_DIR / ".env")
 
 
-# Application definition
+def get_environment_bool(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    normalized_value = value.strip().lower()
+    if normalized_value in ("1", "true", "yes", "on"):
+        return True
+    if normalized_value in ("0", "false", "no", "off"):
+        return False
+    raise ImproperlyConfigured(f"{name} debe ser un valor booleano.")
+
+
+# DJANGO_DEBUG is preferred; DEBUG remains supported for existing deployments.
+if "DJANGO_DEBUG" in os.environ:
+    DEBUG = get_environment_bool("DJANGO_DEBUG", default=True)
+else:
+    DEBUG = get_environment_bool("DEBUG", default=True)
+
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "Configura SECRET_KEY en el entorno cuando DEBUG sea falso."
+        )
+    SECRET_KEY = "django-insecure-local-development-only"
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        "ALLOWED_HOSTS",
+        "localhost,127.0.0.1" if DEBUG else "",
+    ).split(",")
+    if host.strip()
+]
+render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        "Configura ALLOWED_HOSTS o despliega en Render con "
+        "RENDER_EXTERNAL_HOSTNAME."
+    )
+if not DEBUG and "*" in ALLOWED_HOSTS:
+    raise ImproperlyConfigured('No uses "*" en ALLOWED_HOSTS en producción.')
+
+configured_frontend_origins = []
+for variable in ("FRONTEND_ORIGINS", "FRONTEND_URL"):
+    value = os.environ.get(variable, "")
+    configured_frontend_origins.extend(
+        origin.strip().rstrip("/")
+        for origin in value.split(",")
+        if origin.strip()
+    )
+if not configured_frontend_origins and DEBUG:
+    configured_frontend_origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+FRONTEND_ORIGINS = list(dict.fromkeys(configured_frontend_origins))
+if not DEBUG and not FRONTEND_ORIGINS:
+    raise ImproperlyConfigured(
+        "Configura FRONTEND_ORIGINS o FRONTEND_URL con el origen público "
+        "del frontend."
+    )
+if not DEBUG and "*" in FRONTEND_ORIGINS:
+    raise ImproperlyConfigured(
+        'No uses "*" en FRONTEND_ORIGINS cuando CORS_ALLOW_CREDENTIALS '
+        "está activo."
+    )
 
 INSTALLED_APPS = [
-    'corsheaders',
-    'rest_framework',
-    'django_filters',
-    'contenido',
-    'recursos',
-    'usuarios',
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
+    "corsheaders",
+    "rest_framework",
+    "django_filters",
+    "storages",
+    "contenido",
+    "recursos",
+    "usuarios",
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
 ]
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'usuarios.authentication.CsrfExemptSessionAuthentication',
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
     ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
 }
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+if not DEBUG:
+    MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
 
-ROOT_URLCONF = 'config.urls'
+CORS_ALLOWED_ORIGINS = FRONTEND_ORIGINS
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = list(FRONTEND_ORIGINS)
+render_external_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+if render_external_url and render_external_url not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(render_external_url)
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = "None"
+    CSRF_COOKIE_SECURE = True
+    CSRF_COOKIE_SAMESITE = "None"
+    try:
+        SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            "SECURE_HSTS_SECONDS debe ser un número entero."
+        ) from error
+    if SECURE_HSTS_SECONDS < 0:
+        raise ImproperlyConfigured(
+            "SECURE_HSTS_SECONDS no puede ser negativo."
+        )
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = get_environment_bool(
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+        default=False,
+    )
+    SECURE_HSTS_PRELOAD = get_environment_bool(
+        "SECURE_HSTS_PRELOAD",
+        default=False,
+    )
+else:
+    SESSION_COOKIE_SECURE = False
+    SESSION_COOKIE_SAMESITE = "Lax"
+    CSRF_COOKIE_SECURE = False
+    CSRF_COOKIE_SAMESITE = "Lax"
+
+ROOT_URLCONF = "config.urls"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'config.wsgi.application'
+WSGI_APPLICATION = "config.wsgi.application"
 
+DATABASE_ENGINE = os.environ.get("DB_ENGINE", "sqlite").strip().lower()
+USE_PYMYSQL = DATABASE_ENGINE == "mysql" and os.name == "nt"
+if USE_PYMYSQL:
+    import pymysql
 
-# Database
-DATABASE_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').lower()
+    pymysql.install_as_MySQLdb()
 
-if DATABASE_ENGINE == 'sqlite':
+if DATABASE_ENGINE == "sqlite":
     DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
         }
     }
-elif DATABASE_ENGINE == 'mysql':
-    required_database_settings = ('DB_NAME', 'DB_USER', 'DB_PASSWORD')
+elif DATABASE_ENGINE == "mysql":
+    required_database_settings = ("DB_NAME", "DB_USER", "DB_PASSWORD")
     missing_database_settings = [
         setting
         for setting in required_database_settings
         if setting not in os.environ
     ]
     if missing_database_settings:
-        missing_settings = ', '.join(missing_database_settings)
+        missing_settings = ", ".join(missing_database_settings)
         raise ImproperlyConfigured(
-            f'Configura estas variables de entorno para MySQL: {missing_settings}.'
+            f"Configura estas variables de entorno para MySQL: "
+            f"{missing_settings}."
         )
 
-    db_options = {
-        'charset': 'utf8mb4',
-    }
-    # TiDB Cloud requiere SSL en produccion (Linux/Render)
-    if os.environ.get('DB_SSL', 'False') == 'True':
-        db_options['ssl'] = {'ca': '/etc/ssl/certs/ca-certificates.crt'}
+    database_options = {"charset": "utf8mb4"}
+    database_ssl_ca = os.environ.get("DB_SSL_CA")
+    if not database_ssl_ca and get_environment_bool("DB_SSL", default=False):
+        system_ca_bundle = Path("/etc/ssl/certs/ca-certificates.crt")
+        if system_ca_bundle.is_file():
+            database_ssl_ca = str(system_ca_bundle)
+        else:
+            raise ImproperlyConfigured(
+                "DB_SSL=True requiere DB_SSL_CA con la ruta al certificado CA "
+                "en este entorno."
+            )
+    if database_ssl_ca:
+        if not Path(database_ssl_ca).is_file():
+            raise ImproperlyConfigured(
+                "DB_SSL_CA debe apuntar a un archivo de certificado CA existente."
+            )
+        if USE_PYMYSQL:
+            database_options["ssl_ca"] = database_ssl_ca
+            database_options["ssl_verify_cert"] = True
+            database_options["ssl_verify_identity"] = True
+        else:
+            database_options["ssl"] = {"ca": database_ssl_ca}
+            database_options["ssl_mode"] = "VERIFY_IDENTITY"
+    elif not DEBUG:
+        raise ImproperlyConfigured(
+            "Configura DB_SSL_CA para conectar MySQL con TLS en producción."
+        )
 
     DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.mysql',
-            'NAME': os.environ['DB_NAME'],
-            'USER': os.environ['DB_USER'],
-            'PASSWORD': os.environ['DB_PASSWORD'],
-            'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
-            'PORT': os.environ.get('DB_PORT', '3306'),
-            'OPTIONS': db_options,
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": os.environ["DB_NAME"],
+            "USER": os.environ["DB_USER"],
+            "PASSWORD": os.environ["DB_PASSWORD"],
+            "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
+            "PORT": os.environ.get("DB_PORT", "3306"),
+            "OPTIONS": database_options,
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
+    raise ImproperlyConfigured('DB_ENGINE debe ser "sqlite" o "mysql".')
+
+if not DEBUG and DATABASE_ENGINE != "mysql":
     raise ImproperlyConfigured(
-        'DB_ENGINE debe ser "sqlite" o "mysql".'
+        "Configura DB_ENGINE=mysql para usar una base persistente en producción."
     )
 
-
-# Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation.MinimumLengthValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation.CommonPasswordValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation.NumericPasswordValidator"
+        ),
     },
 ]
 
-
-# Internationalization
-LANGUAGE_CODE = 'en-us'
-
-TIME_ZONE = 'UTC'
-
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
 USE_I18N = True
-
 USE_TZ = True
 
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
-# Static files (CSS, JavaScript, Images)
-STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": (
+            "whitenoise.storage.CompressedManifestStaticFilesStorage"
+            if not DEBUG
+            else "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
+    },
+}
 
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+r2_environment = {
+    "account_id": os.environ.get("R2_ACCOUNT_ID"),
+    "access_key_id": os.environ.get("R2_ACCESS_KEY_ID"),
+    "secret_access_key": os.environ.get("R2_SECRET_ACCESS_KEY"),
+    "bucket_name": os.environ.get("R2_BUCKET_NAME"),
+}
+configured_r2_values = {
+    name: value for name, value in r2_environment.items() if value
+}
+if configured_r2_values and len(configured_r2_values) != len(r2_environment):
+    missing_r2_values = [
+        name for name, value in r2_environment.items() if not value
+    ]
+    missing_settings = ", ".join(
+        f"R2_{name.upper()}" for name in missing_r2_values
+    )
+    raise ImproperlyConfigured(
+        f"Configura estas variables para usar Cloudflare R2: "
+        f"{missing_settings}."
+    )
+if not DEBUG and not configured_r2_values:
+    raise ImproperlyConfigured(
+        "Configura R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y "
+        "R2_BUCKET_NAME para guardar archivos de forma persistente en producción."
+    )
+if configured_r2_values:
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "access_key": r2_environment["access_key_id"],
+            "secret_key": r2_environment["secret_access_key"],
+            "bucket_name": r2_environment["bucket_name"],
+            "endpoint_url": (
+                "https://"
+                f"{r2_environment['account_id']}.r2.cloudflarestorage.com"
+            ),
+            "region_name": "auto",
+            "signature_version": "s3v4",
+            "addressing_style": "path",
+            "default_acl": None,
+            "querystring_auth": True,
+            "file_overwrite": False,
+        },
+    }
 
-# Default primary key field type
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-AUTH_USER_MODEL = 'usuarios.User'
-LOGIN_REDIRECT_URL = '/api/'
-
-
-# Configuracion de CORS y CSRF para conectar con Vercel
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
-
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
-
-FRONTEND_URL = os.environ.get('FRONTEND_URL')
-if FRONTEND_URL:
-    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
-    CSRF_TRUSTED_ORIGINS.append(FRONTEND_URL)
-
-RENDER_EXTERNAL_URL = os.environ.get('RENDER_EXTERNAL_URL')
-if RENDER_EXTERNAL_URL:
-    CSRF_TRUSTED_ORIGINS.append(RENDER_EXTERNAL_URL)
-
-CORS_ALLOW_CREDENTIALS = True
-
-SESSION_COOKIE_SAMESITE = 'None'
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SAMESITE = 'None'
-CSRF_COOKIE_SECURE = True
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "usuarios.User"
+LOGIN_REDIRECT_URL = "/api/"

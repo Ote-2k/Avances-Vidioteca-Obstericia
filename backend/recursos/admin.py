@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Comentario, Documento, Recurso
+from .models import Comentario, Documento, Popup, Recurso
 
 
 @admin.register(Recurso)
@@ -17,6 +17,13 @@ class DocumentoAdmin(admin.ModelAdmin):
     list_filter = ("format", "recurso__unidad__asignatura")
     search_fields = ("title", "description", "recurso__title")
     readonly_fields = ("created_at",)
+
+
+@admin.register(Popup)
+class PopupAdmin(admin.ModelAdmin):
+    list_display = ("title", "recurso", "timestamp", "pause_video")
+    list_filter = ("pause_video", "recurso__unidad__asignatura")
+    search_fields = ("title", "message", "recurso__title")
 
 
 @admin.register(Comentario)

@@ -6,7 +6,14 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from contenido.models import Asignatura, Unidad
-from recursos.models import Comentario, Documento, Recurso
+from recursos.models import (
+    Comentario,
+    Documento,
+    Favorito,
+    HistorialEntrada,
+    Popup,
+    Recurso,
+)
 from usuarios.models import User
 
 
@@ -189,6 +196,8 @@ class RecursoApiTests(TestCase):
         self.assertIn("recursos", response.data)
         self.assertIn("documentos", response.data)
         self.assertIn("comentarios", response.data)
+        self.assertIn("favoritos", response.data)
+        self.assertIn("historial", response.data)
 
     def test_student_lists_visible_resources_from_all_published_assignments(self):
         self.client.force_authenticate(self.student)
@@ -200,6 +209,503 @@ class RecursoApiTests(TestCase):
             [item["id"] for item in response.data],
             [self.resource.pk, self.foreign_resource.pk],
         )
+
+    def test_student_can_filter_resources_by_assignment(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": self.assignment.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [self.resource.pk])
+
+    def test_student_can_filter_resources_by_unit_without_hidden_or_drafts(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"unidad": self.unit.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [self.resource.pk])
+
+    def test_professor_filter_cannot_expose_another_professors_resources(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": self.other_assignment.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_resource_filter_rejects_non_numeric_ids(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(
+            reverse("recurso-list"),
+            {"asignatura": "no-es-un-id"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_student_can_favorite_assignment_unit_and_resource(self):
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+        targets = (
+            ("asignatura", self.assignment.pk, self.assignment.title),
+            ("unidad", self.unit.pk, self.unit.name),
+            ("recurso", self.resource.pk, self.resource.title),
+        )
+
+        for target_type, target_id, title in targets:
+            with self.subTest(target_type=target_type):
+                response = self.client.post(
+                    favorite_url,
+                    {"type": target_type, "target_id": target_id},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.data["type"], target_type)
+                self.assertEqual(response.data["target_id"], target_id)
+                self.assertEqual(response.data["assignment_id"], self.assignment.pk)
+                self.assertEqual(response.data["assignment_title"], self.assignment.title)
+                self.assertEqual(response.data["title"], title)
+                self.assertTrue(response.data["href"].startswith("/profesor/asignaturas/"))
+                self.assertTrue(response.data["saved_at"])
+
+    def test_favorite_creation_is_idempotent_for_the_same_user_and_target(self):
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+        payload = {"type": "asignatura", "target_id": self.assignment.pk}
+
+        first_response = self.client.post(favorite_url, payload, format="json")
+        second_response = self.client.post(favorite_url, payload, format="json")
+
+        self.assertEqual(first_response.status_code, 201)
+        self.assertEqual(second_response.status_code, 201)
+        self.assertEqual(first_response.data["id"], second_response.data["id"])
+        self.assertEqual(Favorito.objects.filter(usuario=self.student).count(), 1)
+
+    def test_favorite_list_is_scoped_to_the_authenticated_user(self):
+        other_student = User.objects.create_user(
+            email="otra.alumna@example.com",
+            password="test-password",
+            role=User.Role.ALUMNO,
+        )
+        student_favorite = Favorito.objects.create(
+            usuario=self.student,
+            asignatura=self.assignment,
+        )
+        Favorito.objects.create(
+            usuario=other_student,
+            asignatura=self.assignment,
+        )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [student_favorite.pk])
+
+    def test_student_cannot_favorite_unpublished_or_hidden_content(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        self.client.force_authenticate(self.student)
+        favorite_url = reverse("favorito-list")
+
+        unpublished_response = self.client.post(
+            favorite_url,
+            {"type": "asignatura", "target_id": unpublished.pk},
+            format="json",
+        )
+        hidden_response = self.client.post(
+            favorite_url,
+            {"type": "recurso", "target_id": self.hidden_resource.pk},
+            format="json",
+        )
+        draft_response = self.client.post(
+            favorite_url,
+            {"type": "recurso", "target_id": self.draft_resource.pk},
+            format="json",
+        )
+
+        self.assertEqual(unpublished_response.status_code, 400)
+        self.assertEqual(hidden_response.status_code, 400)
+        self.assertEqual(draft_response.status_code, 400)
+
+    def test_student_favorite_list_hides_content_that_became_unavailable(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        Favorito.objects.create(usuario=self.student, asignatura=unpublished)
+        Favorito.objects.create(usuario=self.student, recurso=self.hidden_resource)
+        Favorito.objects.create(usuario=self.student, recurso=self.draft_resource)
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_professor_cannot_favorite_another_professors_content(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("favorito-list"),
+            {"type": "recurso", "target_id": self.foreign_resource.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_only_favorite_owner_can_delete_it(self):
+        favorite = Favorito.objects.create(
+            usuario=self.student,
+            asignatura=self.assignment,
+        )
+        other_student = User.objects.create_user(
+            email="otra.alumna@example.com",
+            password="test-password",
+            role=User.Role.ALUMNO,
+        )
+        favorite_url = reverse("favorito-detail", args=(favorite.pk,))
+        self.client.force_authenticate(other_student)
+
+        forbidden_response = self.client.delete(favorite_url)
+        self.assertEqual(forbidden_response.status_code, 404)
+        self.assertTrue(Favorito.objects.filter(pk=favorite.pk).exists())
+
+        self.client.force_authenticate(self.student)
+        delete_response = self.client.delete(favorite_url)
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(Favorito.objects.filter(pk=favorite.pk).exists())
+
+    def test_anonymous_user_cannot_access_favorites(self):
+        response = self.client.get(reverse("favorito-list"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_student_can_record_and_list_navigation_history(self):
+        self.client.force_authenticate(self.student)
+        history_url = reverse("historial-list")
+        targets = (
+            ("asignatura", self.assignment.pk, self.assignment.title),
+            ("unidad", self.unit.pk, self.unit.name),
+            ("recurso", self.resource.pk, self.resource.title),
+        )
+        recorded_ids = []
+
+        for target_type, target_id, title in targets:
+            with self.subTest(target_type=target_type):
+                response = self.client.post(
+                    history_url,
+                    {"type": target_type, "target_id": target_id},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.data["type"], target_type)
+                self.assertEqual(response.data["target_id"], target_id)
+                self.assertEqual(response.data["assignment_id"], self.assignment.pk)
+                self.assertEqual(response.data["assignment_title"], self.assignment.title)
+                self.assertEqual(response.data["title"], title)
+                self.assertTrue(response.data["key"])
+                self.assertTrue(response.data["href"])
+                self.assertTrue(response.data["visited_at"])
+                recorded_ids.append(response.data["id"])
+
+        list_response = self.client.get(history_url)
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertCountEqual(
+            [item["id"] for item in list_response.data],
+            recorded_ids,
+        )
+
+    def test_history_keeps_only_the_ten_most_recent_visits(self):
+        self.client.force_authenticate(self.student)
+        history_url = reverse("historial-list")
+        payload = {"type": "recurso", "target_id": self.resource.pk}
+
+        for _ in range(12):
+            response = self.client.post(history_url, payload, format="json")
+            self.assertEqual(response.status_code, 201)
+
+        list_response = self.client.get(history_url)
+        ids = [item["id"] for item in list_response.data]
+
+        self.assertEqual(len(ids), 10)
+        self.assertEqual(ids, sorted(ids, reverse=True))
+        self.assertEqual(
+            HistorialEntrada.objects.filter(usuario=self.student).count(),
+            10,
+        )
+
+    def test_history_is_private_and_hides_content_that_is_no_longer_available(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        other_student = User.objects.create_user(
+            email="otra.alumna@example.com",
+            password="test-password",
+            role=User.Role.ALUMNO,
+        )
+        visible_entry = HistorialEntrada.objects.create(
+            usuario=self.student,
+            recurso=self.resource,
+        )
+        HistorialEntrada.objects.create(
+            usuario=self.student,
+            recurso=self.hidden_resource,
+        )
+        HistorialEntrada.objects.create(
+            usuario=self.student,
+            recurso=self.draft_resource,
+        )
+        HistorialEntrada.objects.create(
+            usuario=self.student,
+            asignatura=unpublished,
+        )
+        HistorialEntrada.objects.create(
+            usuario=other_student,
+            asignatura=self.assignment,
+        )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("historial-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [visible_entry.pk])
+
+    def test_history_rejects_unavailable_content_and_anonymous_access(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.professor,
+            published=False,
+        )
+        history_url = reverse("historial-list")
+        self.client.force_authenticate(self.student)
+        invalid_targets = (
+            ("asignatura", unpublished.pk),
+            ("recurso", self.hidden_resource.pk),
+            ("recurso", self.draft_resource.pk),
+        )
+
+        for target_type, target_id in invalid_targets:
+            with self.subTest(target_type=target_type, target_id=target_id):
+                response = self.client.post(
+                    history_url,
+                    {"type": target_type, "target_id": target_id},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+
+        self.client.force_authenticate(self.professor)
+        foreign_response = self.client.post(
+            history_url,
+            {"type": "recurso", "target_id": self.foreign_resource.pk},
+            format="json",
+        )
+        self.assertEqual(foreign_response.status_code, 400)
+
+        self.client.force_authenticate(user=None)
+        get_response = self.client.get(history_url)
+        post_response = self.client.post(
+            history_url,
+            {"type": "asignatura", "target_id": self.assignment.pk},
+            format="json",
+        )
+
+        self.assertEqual(get_response.status_code, 403)
+        self.assertEqual(post_response.status_code, 403)
+
+    def test_professor_can_create_popup_with_interruptive_or_passive_behavior(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+
+        passive_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Aviso",
+                "message": "Revisa este material",
+                "timestamp": 10,
+                "pause_video": False,
+                "dismiss_after": 5,
+            },
+            format="json",
+        )
+        interruptive_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Pregunta",
+                "message": "Pausa para revisar",
+                "timestamp": 20,
+                "pause_video": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(passive_response.status_code, 201)
+        self.assertEqual(passive_response.data["dismiss_after"], 5)
+        self.assertEqual(interruptive_response.status_code, 201)
+        self.assertIsNone(interruptive_response.data["dismiss_after"])
+
+    def test_student_lists_only_popups_for_visible_resources(self):
+        visible_popup = Popup.objects.create(
+            recurso=self.resource,
+            title="Visible",
+            message="Aviso visible",
+            timestamp=10,
+        )
+        for resource in (self.hidden_resource, self.draft_resource):
+            Popup.objects.create(
+                recurso=resource,
+                title=f"Pop-up {resource.title}",
+                message="Aviso",
+                timestamp=10,
+            )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.get(reverse("popup-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(
+            [item["id"] for item in response.data],
+            [visible_popup.pk],
+        )
+
+    def test_student_cannot_create_popup(self):
+        self.client.force_authenticate(self.student)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.resource.pk,
+                "title": "No autorizado",
+                "message": "No autorizado",
+                "timestamp": 10,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_professor_cannot_create_popup_for_another_professors_resource(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.foreign_resource.pk,
+                "title": "No autorizado",
+                "message": "No autorizado",
+                "timestamp": 10,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_popup_rejects_invalid_dismiss_duration_and_coordinates(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+        payload = {
+            "recurso": self.resource.pk,
+            "title": "Aviso",
+            "message": "Revisa este material",
+            "timestamp": 10,
+            "pause_video": False,
+            "dismiss_after": 61,
+        }
+
+        duration_response = self.client.post(popup_url, payload, format="json")
+        payload["dismiss_after"] = 5
+        payload["x"] = 101
+        position_response = self.client.post(popup_url, payload, format="json")
+
+        self.assertEqual(duration_response.status_code, 400)
+        self.assertEqual(position_response.status_code, 400)
+
+    def test_popup_rejects_overlapping_times_and_allows_self_update(self):
+        popup = Popup.objects.create(
+            recurso=self.resource,
+            title="Existente",
+            message="Aviso actual",
+            timestamp=10,
+            dismiss_after=5,
+        )
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+
+        overlap_response = self.client.post(
+            popup_url,
+            {
+                "recurso": self.resource.pk,
+                "title": "Solapado",
+                "message": "Pausa dentro del aviso",
+                "timestamp": 12,
+                "pause_video": True,
+            },
+            format="json",
+        )
+        update_response = self.client.patch(
+            reverse("popup-detail", args=(popup.pk,)),
+            {"title": "Actualizado"},
+            format="json",
+        )
+
+        self.assertEqual(overlap_response.status_code, 400)
+        self.assertEqual(update_response.status_code, 200)
+        popup.refresh_from_db()
+        self.assertEqual(popup.title, "Actualizado")
+
+    def test_popup_material_must_belong_to_same_resource(self):
+        other_unit = Unidad.objects.create(
+            asignatura=self.assignment,
+            name="Otra unidad de la misma asignatura",
+        )
+        other_resource = Recurso.objects.create(
+            unidad=other_unit,
+            title="Otra clase",
+            creador=self.professor,
+            is_draft=False,
+        )
+        document = Documento.objects.create(
+            recurso=other_resource,
+            title="Documento de otra clase",
+        )
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.resource.pk,
+                "material": document.pk,
+                "title": "Aviso",
+                "message": "Revisa este material",
+                "timestamp": 10,
+                "pause_video": False,
+                "dismiss_after": 5,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_teacher_cannot_manage_another_teachers_resources(self):
         self.client.force_authenticate(self.professor)
