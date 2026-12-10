@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from usuarios.models import User
 
-from .models import Asignatura, Unidad
+from .models import Asignatura, ComentarioAsignatura, Unidad
 
 
 class AsignaturaSerializer(serializers.ModelSerializer):
@@ -59,3 +59,38 @@ class UnidadSerializer(serializers.ModelSerializer):
         model = Unidad
         fields = ("id", "asignatura", "name", "created_at", "updated_at")
         read_only_fields = ("id", "asignatura", "created_at", "updated_at")
+
+
+class ComentarioAsignaturaSerializer(serializers.ModelSerializer):
+    """Representa comentarios de asignatura con respuestas en el mismo hilo."""
+
+    asignatura = serializers.PrimaryKeyRelatedField(read_only=True)
+    autor = serializers.PrimaryKeyRelatedField(read_only=True)
+    autor_email = serializers.EmailField(source="autor.email", read_only=True)
+    respuesta_a = serializers.PrimaryKeyRelatedField(
+        queryset=ComentarioAsignatura.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = ComentarioAsignatura
+        fields = (
+            "id",
+            "asignatura",
+            "autor",
+            "autor_email",
+            "text",
+            "respuesta_a",
+            "created_at",
+        )
+        read_only_fields = ("id", "asignatura", "autor", "autor_email", "created_at")
+
+    def validate(self, attrs):
+        parent = attrs.get("respuesta_a")
+        assignment_id = self.context["view"].kwargs["asignatura_id"]
+        if parent and str(parent.asignatura_id) != str(assignment_id):
+            raise serializers.ValidationError(
+                {"respuesta_a": "La respuesta debe pertenecer a la misma asignatura."}
+            )
+        return attrs

@@ -256,6 +256,12 @@ unidad a otra asignatura modificando la solicitud.
 
 ## Recursos, documentos y comentarios
 
+Los comentarios directos de una asignatura se guardan en
+`/api/asignaturas/{id}/comentarios/`. El endpoint permite listar y crear
+comentarios y respuestas para usuarios autenticados que tengan acceso a la
+asignatura; las respuestas deben pertenecer al mismo hilo. Los comentarios de
+recursos se mantienen en `/api/comentarios/`.
+
 La app `recursos` relaciona cada recurso con una unidad y con el usuario que lo
 creó. Conserva los campos de visibilidad, borrador y tramo de reproducción del
 frontend. El video puede ser un archivo subido o una URL externa. Los videos y

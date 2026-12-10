@@ -284,16 +284,18 @@ export function ResourcePage() {
 	async function addComment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!profile || !assignmentId || !resourceId || !commentText.trim()) return;
-		const comment: CourseComment = { id: crypto.randomUUID(), authorUid: profile.uid, author: profile.displayName, authorEmail: profile.email, text: commentText.trim(), createdAt: new Date().toISOString() };
-		try { await addResourceComment(assignmentId, resourceId, comment); setComments((previous) => [...previous, comment]); setCommentText(""); }
+		try {
+			const created = await addResourceComment(assignmentId, resourceId, { text: commentText.trim() });
+			setComments((previous) => [...previous, created]);
+			setCommentText("");
+		}
 		catch (error) { console.error(error); setStatus("No se pudo guardar el comentario."); }
 	}
 	async function replyToResourceComment(parentId: string, text: string) {
 		if (!profile || !assignmentId || !resourceId) return;
-		const reply: CourseComment = { id: crypto.randomUUID(), parentId, authorUid: profile.uid, author: profile.displayName, authorEmail: profile.email, text, createdAt: new Date().toISOString() };
 		try {
-			await addResourceComment(assignmentId, resourceId, reply);
-			setComments((previous) => [...previous, reply]);
+			const created = await addResourceComment(assignmentId, resourceId, { parentId, text });
+			setComments((previous) => [...previous, created]);
 		} catch (error) { console.error(error); setStatus("No se pudo enviar la respuesta."); throw error; }
 	}
 	async function addMaterial(event: FormEvent<HTMLFormElement>) {

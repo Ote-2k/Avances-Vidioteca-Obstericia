@@ -71,3 +71,38 @@ class Unidad(models.Model):
 
     def __str__(self):
         return f"{self.asignatura}: {self.name}"
+
+
+class ComentarioAsignatura(models.Model):
+    """Comentario o respuesta asociada directamente a una asignatura."""
+
+    asignatura = models.ForeignKey(
+        Asignatura,
+        on_delete=models.CASCADE,
+        related_name="comentarios",
+        verbose_name="asignatura",
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="comentarios_asignatura",
+        verbose_name="autor",
+    )
+    text = models.TextField("contenido del comentario")
+    respuesta_a = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="respuestas",
+        verbose_name="comentario respondido",
+    )
+    created_at = models.DateTimeField("fecha de creación", auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        verbose_name = "comentario de asignatura"
+        verbose_name_plural = "comentarios de asignatura"
+
+    def __str__(self):
+        return f"Comentario de {self.autor} en {self.asignatura}"

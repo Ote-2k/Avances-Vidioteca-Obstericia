@@ -7,7 +7,6 @@ import { useAuth } from "../context/AuthContext";
 import { addCourseComment, createResource, deleteResource, getCourse, updateCourse } from "../services/courses";
 import { assignmentNavigationItem, unitNavigationItem } from "../services/studentNavigation";
 import type { CourseView } from "../services/courses";
-import type { CourseComment } from "../types";
 
 export function CoursePage() {
 	const { assignmentId } = useParams();
@@ -134,14 +133,19 @@ export function CoursePage() {
 	async function addComment(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!assignmentId || !profile || !commentText.trim()) return;
-		const comment: CourseComment = { id: crypto.randomUUID(), authorUid: profile.uid, author: profile.displayName, authorEmail: profile.email, text: commentText.trim(), createdAt: new Date().toISOString() };
-		try { await addCourseComment(assignmentId, comment); setCommentText(""); await load(); }
+		try {
+			const created = await addCourseComment(assignmentId, { text: commentText.trim() });
+			setCourse((current) => current ? { ...current, comments: [...current.comments, created] } : current);
+			setCommentText("");
+		}
 		catch (error) { console.error(error); setStatus("No se pudo guardar el comentario."); }
 	}
 	async function replyToCourseComment(parentId: string, text: string) {
 		if (!assignmentId || !profile) return;
-		const reply: CourseComment = { id: crypto.randomUUID(), parentId, authorUid: profile.uid, author: profile.displayName, authorEmail: profile.email, text, createdAt: new Date().toISOString() };
-		try { await addCourseComment(assignmentId, reply); await load(); }
+		try {
+			const created = await addCourseComment(assignmentId, { parentId, text });
+			setCourse((current) => current ? { ...current, comments: [...current.comments, created] } : current);
+		}
 		catch (error) { console.error(error); setStatus("No se pudo enviar la respuesta."); throw error; }
 	}
 	async function removeResource(resourceId: string, title: string) {

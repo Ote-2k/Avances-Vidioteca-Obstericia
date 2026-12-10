@@ -5,14 +5,20 @@ from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.filters import OrderingFilter, SearchFilter
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.serializers import ListSerializer
 from rest_framework.viewsets import ModelViewSet
 
 from usuarios.models import User
 
-from .models import Asignatura, Unidad
+from .models import Asignatura, ComentarioAsignatura, Unidad
 from .pagination import AsignaturaPagination
 from .permissions import CanManageOwnedAssignment, CanManageOwnedUnit
-from .serializers import AsignaturaSerializer, UnidadSerializer
+from .serializers import (
+    AsignaturaSerializer,
+    ComentarioAsignaturaSerializer,
+    UnidadSerializer,
+)
 
 
 class AsignaturaViewSet(ModelViewSet):
@@ -105,3 +111,31 @@ class UnidadDetailView(AssignmentScopedQuerysetMixin, RetrieveUpdateDestroyAPIVi
 
     serializer_class = UnidadSerializer
     permission_classes = (CanManageOwnedUnit,)
+
+
+class ComentarioAsignaturaListCreateView(AssignmentScopedQuerysetMixin, ListCreateAPIView):
+    """Lista y crea comentarios para una asignatura accesible."""
+
+    serializer_class = ComentarioAsignaturaSerializer
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        return ComentarioAsignatura.objects.filter(
+            asignatura=self.get_asignatura(),
+        ).select_related("autor", "respuesta_a")
+
+    def get_serializer(self, *args, **kwargs):
+        serializer = super().get_serializer(*args, **kwargs)
+        fields_serializer = (
+            serializer.child if isinstance(serializer, ListSerializer) else serializer
+        )
+        fields_serializer.fields["respuesta_a"].queryset = ComentarioAsignatura.objects.filter(
+            asignatura=self.get_asignatura(),
+        )
+        return serializer
+
+    def perform_create(self, serializer):
+        serializer.save(
+            asignatura=self.get_asignatura(),
+            autor=self.request.user,
+        )

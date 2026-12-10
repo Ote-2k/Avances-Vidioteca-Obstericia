@@ -99,7 +99,7 @@ export function RegisterPage() {
 	}
 
 	return (
-		<AccessLayout title="Crear cuenta de estudiante" subtitle="Usa tu correo institucional para acceder a tus asignaturas.">
+		<AccessLayout title="Crear cuenta de estudiante" subtitle="Usa tu correo institucional para acceder a tus asignaturas." visualClassName="login-visual">
 			<form className="form-stack" onSubmit={submit}>
 				<label>Nombre completo<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
 				<label>Correo institucional<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>

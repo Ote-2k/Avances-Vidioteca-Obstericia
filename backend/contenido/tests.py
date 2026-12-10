@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from recursos.models import Favorito, HistorialEntrada, Popup, Recurso
 from usuarios.models import User
 
-from .models import Asignatura, Unidad
+from .models import Asignatura, ComentarioAsignatura, Unidad
 
 
 class AsignaturaApiTests(TestCase):
@@ -367,6 +367,142 @@ class AsignaturaApiTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Asignatura.objects.filter(pk=self.assignment.pk).exists())
+
+
+class ComentarioAsignaturaApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.teacher = User.objects.create_user(
+            email="profesora@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR,
+        )
+        self.assigned_teacher = User.objects.create_user(
+            email="asignada@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR_AREA,
+        )
+        self.other_teacher = User.objects.create_user(
+            email="otra@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR,
+        )
+        self.student = User.objects.create_user(
+            email="alumna@example.com",
+            password="Clave-segura-123",
+        )
+        self.assignment = Asignatura.objects.create(
+            title="Obstetricia",
+            owner=self.teacher,
+        )
+        self.assignment.assigned_professors.add(self.assigned_teacher)
+        self.other_assignment = Asignatura.objects.create(
+            title="Otra asignatura",
+            owner=self.other_teacher,
+        )
+        self.url = reverse(
+            "asignatura-comentarios",
+            args=(self.assignment.pk,),
+        )
+
+    def test_student_can_create_assignment_comment_and_reply(self):
+        self.client.force_authenticate(self.student)
+
+        comment_response = self.client.post(
+            self.url,
+            {"text": "Pregunta de la estudiante"},
+            format="json",
+        )
+        reply_response = self.client.post(
+            self.url,
+            {
+                "text": "Respuesta de la estudiante",
+                "respuesta_a": comment_response.data["id"],
+            },
+            format="json",
+        )
+
+        self.assertEqual(comment_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(comment_response.data["autor"], self.student.pk)
+        self.assertEqual(reply_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            reply_response.data["respuesta_a"],
+            comment_response.data["id"],
+        )
+        self.assertEqual(
+            ComentarioAsignatura.objects.filter(
+                asignatura=self.assignment,
+            ).count(),
+            2,
+        )
+
+    def test_assigned_teacher_can_read_and_comment_on_assignment(self):
+        self.client.force_authenticate(self.assigned_teacher)
+
+        create_response = self.client.post(
+            self.url,
+            {"text": "Comentario docente"},
+            format="json",
+        )
+        list_response = self.client.get(self.url)
+
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+
+    def test_teacher_cannot_read_or_comment_on_unassigned_course(self):
+        self.client.force_authenticate(self.teacher)
+        other_url = reverse(
+            "asignatura-comentarios",
+            args=(self.other_assignment.pk,),
+        )
+
+        list_response = self.client.get(other_url)
+        create_response = self.client.post(
+            other_url,
+            {"text": "No autorizado"},
+            format="json",
+        )
+
+        self.assertEqual(list_response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(create_response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_reply_must_be_from_the_same_assignment(self):
+        parent = ComentarioAsignatura.objects.create(
+            asignatura=self.other_assignment,
+            autor=self.student,
+            text="Comentario de otra asignatura",
+        )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.post(
+            self.url,
+            {"text": "Respuesta", "respuesta_a": parent.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(
+            ComentarioAsignatura.objects.filter(
+                asignatura=self.assignment,
+            ).exists()
+        )
+
+    def test_student_cannot_comment_on_unpublished_assignment(self):
+        unpublished = Asignatura.objects.create(
+            title="No publicada",
+            owner=self.teacher,
+            published=False,
+        )
+        self.client.force_authenticate(self.student)
+
+        response = self.client.post(
+            reverse("asignatura-comentarios", args=(unpublished.pk,)),
+            {"text": "Comentario"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
 class UnidadApiTests(TestCase):

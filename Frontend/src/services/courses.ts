@@ -57,7 +57,8 @@ export interface ResourceDocumentChanges {
 
 interface BackendComentario {
 	id: number;
-	recurso: number;
+	recurso?: number;
+	asignatura?: number;
 	autor?: number | null;
 	autor_email?: string;
 	text: string;
@@ -174,10 +175,13 @@ export async function listAssignments(role: UserRole, uid: string, _email = ""):
  */
 export async function getCourse(assignmentId: string, role: UserRole, _email = ""): Promise<CourseView | null> {
 	try {
-		const [courseData, unitsRaw, resourcesRaw] = await Promise.all([
+		const [courseData, unitsRaw, resourcesRaw, commentsRaw] = await Promise.all([
 			apiRequest<BackendAsignatura>(`/api/asignaturas/${assignmentId}/`),
 			apiRequest<BackendUnidad[] | { results?: BackendUnidad[] }>(`/api/asignaturas/${assignmentId}/unidades/`),
-			apiRequest<BackendRecurso[] | { results?: BackendRecurso[] }>("/api/recursos/")
+			apiRequest<BackendRecurso[] | { results?: BackendRecurso[] }>("/api/recursos/"),
+			apiRequest<BackendComentario[] | { results?: BackendComentario[] }>(
+				`/api/asignaturas/${assignmentId}/comentarios/`
+			)
 		]);
 
 		const summary = mapAsignatura(courseData);
@@ -198,7 +202,7 @@ export async function getCourse(assignmentId: string, role: UserRole, _email = "
 		return {
 			...summary,
 			units: units.length ? units : [{ id: "0", name: "Unidad principal" }],
-			comments: [],
+			comments: unwrapList(commentsRaw).map(mapComment),
 			resources
 		};
 	} catch {
@@ -415,12 +419,29 @@ export async function deleteResource(_assignmentId: string, resourceId: string):
 	});
 }
 
-export async function addCourseComment(_assignmentId: string, _comment: CourseComment): Promise<void> {
-	// Los comentarios en el backend están asociados directamente a cada recurso
+export async function addCourseComment(
+	assignmentId: string,
+	comment: Pick<CourseComment, "text" | "parentId">
+): Promise<CourseComment> {
+	const created = await apiRequest<BackendComentario>(
+		`/api/asignaturas/${assignmentId}/comentarios/`,
+		{
+			method: "POST",
+			body: JSON.stringify({
+				text: comment.text,
+				respuesta_a: comment.parentId ? Number(comment.parentId) : null
+			})
+		}
+	);
+	return mapComment(created);
 }
 
-export async function addResourceComment(_assignmentId: string, resourceId: string, comment: CourseComment): Promise<void> {
-	await apiRequest("/api/comentarios/", {
+export async function addResourceComment(
+	_assignmentId: string,
+	resourceId: string,
+	comment: Pick<CourseComment, "text" | "parentId">
+): Promise<CourseComment> {
+	const created = await apiRequest<BackendComentario>("/api/comentarios/", {
 		method: "POST",
 		body: JSON.stringify({
 			recurso: Number(resourceId),
@@ -428,6 +449,7 @@ export async function addResourceComment(_assignmentId: string, resourceId: stri
 			respuesta_a: comment.parentId ? Number(comment.parentId) : null
 		})
 	});
+	return mapComment(created);
 }
 
 export async function getResourceComments(_assignmentId: string, resourceId: string): Promise<CourseComment[]> {

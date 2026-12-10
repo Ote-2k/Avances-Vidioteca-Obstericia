@@ -778,6 +778,34 @@ class RecursoApiTests(TestCase):
         self.assertEqual(create_response.data["autor"], self.student.pk)
         self.assertEqual(edit_response.status_code, 403)
 
+    def test_student_can_reply_to_persisted_resource_comment(self):
+        self.client.force_authenticate(self.student)
+        comment_url = reverse("comentario-list")
+
+        comment_response = self.client.post(
+            comment_url,
+            {"recurso": self.resource.pk, "text": "Pregunta"},
+            format="json",
+        )
+        reply_response = self.client.post(
+            comment_url,
+            {
+                "recurso": self.resource.pk,
+                "text": "Respuesta",
+                "respuesta_a": comment_response.data["id"],
+            },
+            format="json",
+        )
+        list_response = self.client.get(comment_url)
+
+        self.assertEqual(comment_response.status_code, 201)
+        self.assertEqual(reply_response.status_code, 201)
+        self.assertEqual(
+            reply_response.data["respuesta_a"],
+            comment_response.data["id"],
+        )
+        self.assertEqual(len(list_response.data), 2)
+
     def test_student_can_list_comments_for_accessible_resources(self):
         comment = Comentario.objects.create(
             recurso=self.resource,

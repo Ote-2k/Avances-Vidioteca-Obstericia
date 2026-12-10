@@ -3,7 +3,12 @@
 from rest_framework.routers import DefaultRouter
 from django.urls import path
 
-from .views import AsignaturaViewSet, UnidadDetailView, UnidadListCreateView
+from .views import (
+    AsignaturaViewSet,
+    ComentarioAsignaturaListCreateView,
+    UnidadDetailView,
+    UnidadListCreateView,
+)
 from usuarios.views import UserListViewSet
 from recursos.views import (
     ComentarioViewSet,
@@ -25,6 +30,11 @@ router.register("documentos", DocumentoViewSet, basename="documento")
 router.register("comentarios", ComentarioViewSet, basename="comentario")
 
 urlpatterns = [
+    path(
+        "asignaturas/<int:asignatura_id>/comentarios/",
+        ComentarioAsignaturaListCreateView.as_view(),
+        name="asignatura-comentarios",
+    ),
     path(
         "asignaturas/<int:asignatura_id>/unidades/",
         UnidadListCreateView.as_view(),

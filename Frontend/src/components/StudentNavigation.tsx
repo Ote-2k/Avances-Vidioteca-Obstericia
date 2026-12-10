@@ -121,7 +121,7 @@ export function StudentNavigationPanel({ collapsed = false }: { collapsed?: bool
 				<nav className="student-navigation-menu" aria-label="Opciones del panel rápido">
 					<button type="button" onClick={() => setSection("history")}><span>Historial</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
 					<button type="button" onClick={() => setSection("favorites")}><span>Favoritos</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
-					<button type="button" onClick={() => setSection("notifications")}><span>Notificaciones{unreadCount > 0 ? ` (${unreadCount})` : ""}</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
+					<button hidden type="button" onClick={() => setSection("notifications")}><span>Notificaciones{unreadCount > 0 ? ` (${unreadCount})` : ""}</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
 				</nav>
 			</>
 			: <>
