@@ -15,10 +15,19 @@ interface BackendUserRecord {
 	role?: string;
 }
 
+interface ManagedUser {
+	uid: string;
+	email: string;
+	firstName: string;
+	lastName: string;
+	displayName: string;
+	role: string;
+}
+
 export function AdminPage() {
 	const { profile } = useAuth();
 	const [activeView, setActiveView] = useState<"home" | "assignments" | "users">("home");
-	const [users, setUsers] = useState<{ uid: string; email: string; displayName: string; role: string }[]>([]);
+	const [users, setUsers] = useState<ManagedUser[]>([]);
 	const [assignments, setAssignments] = useState<CourseSummary[]>([]);
 	const [status, setStatus] = useState("");
 	const [usersLoading, setUsersLoading] = useState(true);
@@ -43,8 +52,13 @@ export function AdminPage() {
 	const [teacherEmail, setTeacherEmail] = useState("");
 	const [teacherName, setTeacherName] = useState("");
 	const [teacherPassword, setTeacherPassword] = useState("");
+	const [editingUserId, setEditingUserId] = useState("");
+	const [editingUserEmail, setEditingUserEmail] = useState("");
+	const [editingUserFirstName, setEditingUserFirstName] = useState("");
+	const [editingUserLastName, setEditingUserLastName] = useState("");
+	const [editingUserPassword, setEditingUserPassword] = useState("");
 
-	const teachers = users.filter((user) => user.role === "profesor");
+	const teachers = users.filter((user) => user.role === "profesor" || user.role === "profesor_area");
 	const filteredUsers = users.filter((user) =>
 		`${user.displayName} ${user.email}`.toLowerCase().includes(search.toLowerCase())
 	);
@@ -58,8 +72,10 @@ export function AdminPage() {
 				return {
 					uid: String(item.id),
 					email: item.email,
+					firstName: item.first_name || "",
+					lastName: item.last_name || "",
 					displayName: fullName || item.email.split("@")[0] || "Sin nombre",
-					role: item.role === "profesor_area" ? "profesor" : item.role || "alumno"
+					role: item.role || "alumno"
 				};
 			})
 		);
@@ -236,6 +252,37 @@ export function AdminPage() {
 		} catch (error) {
 			console.error(error);
 			setStatus(error instanceof Error ? error.message : "No se pudo actualizar el rol.");
+		}
+	}
+
+	function startEditingUser(user: ManagedUser) {
+		setEditingUserId(user.uid);
+		setEditingUserEmail(user.email);
+		setEditingUserFirstName(user.firstName);
+		setEditingUserLastName(user.lastName);
+		setEditingUserPassword("");
+	}
+
+	async function saveUserDetails(event: FormEvent<HTMLFormElement>, user: ManagedUser) {
+		event.preventDefault();
+		try {
+			await apiRequest(`/api/usuarios/manage/${user.uid}/`, {
+				method: "PATCH",
+				body: JSON.stringify({
+					email: editingUserEmail.trim(),
+					first_name: editingUserFirstName.trim(),
+					last_name: editingUserLastName.trim(),
+					password: editingUserPassword,
+					role: user.role
+				})
+			});
+			await loadUsers();
+			setEditingUserId("");
+			setEditingUserPassword("");
+			setStatus("Datos del usuario actualizados.");
+		} catch (error) {
+			console.error("No se pudieron actualizar los datos del usuario:", error);
+			setStatus(error instanceof Error ? error.message : "No se pudieron actualizar los datos del usuario.");
 		}
 	}
 
@@ -603,25 +650,44 @@ export function AdminPage() {
 					) : (
 						<div className="management-list">
 							{filteredUsers.map((user) => (
-								<article className="management-row" key={user.uid}>
-									<span>
-										<strong>{user.displayName}</strong>
-										<small>{user.email}</small>
-									</span>
-									<div>
-										<select
-											aria-label={`Rol de ${user.email}`}
-											value={user.role}
-											onChange={(event) => void changeRole(user.uid, event.target.value)}
-										>
-											<option value="alumno">Alumno</option>
-											<option value="profesor">Profesor</option>
-											<option value="admin">Admin</option>
-										</select>
-										<button className="button button-danger" type="button" onClick={() => void removeUser(user.uid)}>
-											Eliminar perfil
-										</button>
-									</div>
+								<article className="management-row user-management-row" key={user.uid}>
+									{editingUserId === user.uid ? (
+										<form className="user-edit-form" onSubmit={(event) => void saveUserDetails(event, user)}>
+											<label>Correo<input type="email" autoComplete="email" value={editingUserEmail} onChange={(event) => setEditingUserEmail(event.target.value)} required /></label>
+											<label>Nombre<input autoComplete="given-name" maxLength={150} value={editingUserFirstName} onChange={(event) => setEditingUserFirstName(event.target.value)} /></label>
+											<label>Apellido<input autoComplete="family-name" maxLength={150} value={editingUserLastName} onChange={(event) => setEditingUserLastName(event.target.value)} /></label>
+											<label>Nueva contraseña (opcional)<input type="password" autoComplete="new-password" minLength={8} value={editingUserPassword} onChange={(event) => setEditingUserPassword(event.target.value)} placeholder="Dejar vacío para mantenerla" /></label>
+											<div className="user-edit-actions">
+												<button className="button button-primary">Guardar datos</button>
+												<button className="button button-quiet" type="button" onClick={() => setEditingUserId("")}>Cancelar</button>
+											</div>
+										</form>
+									) : (
+										<>
+											<span>
+												<strong>{user.displayName}</strong>
+												<small>{user.email}</small>
+											</span>
+											<div>
+												<select
+													aria-label={`Rol de ${user.email}`}
+													value={user.role}
+													onChange={(event) => void changeRole(user.uid, event.target.value)}
+												>
+													<option value="alumno">Alumno</option>
+													<option value="profesor">Profesor</option>
+													<option value="profesor_area">Profesor de área</option>
+													<option value="admin">Admin</option>
+												</select>
+												<button className="button button-quiet" type="button" onClick={() => startEditingUser(user)}>
+													Editar datos
+												</button>
+												<button className="button button-danger" type="button" onClick={() => void removeUser(user.uid)}>
+													Eliminar perfil
+												</button>
+											</div>
+										</>
+									)}
 								</article>
 							))}
 						</div>

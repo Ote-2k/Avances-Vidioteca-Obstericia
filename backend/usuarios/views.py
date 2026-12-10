@@ -1,6 +1,6 @@
 """Vistas de la API relacionadas con la cuenta autenticada."""
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
@@ -17,7 +17,11 @@ from rest_framework.viewsets import GenericViewSet
 from .models import User
 from .pagination import UserPagination
 from .permissions import IsApplicationAdmin
-from .serializers import UserListSerializer, UserProfileSerializer
+from .serializers import (
+    AdminUserUpdateSerializer,
+    UserListSerializer,
+    UserProfileSerializer,
+)
 
 
 @require_GET
@@ -172,10 +176,24 @@ class AdminUserManageView(APIView):
         if not user:
             return Response({"detail": "Usuario no encontrado."}, status=status.HTTP_404_NOT_FOUND)
         role = request.data.get("role")
-        if role in dict(User.Role.choices):
-            user.role = role
-            user.save(update_fields=["role"])
-        return Response(UserListSerializer(user).data)
+        if role is not None and role not in dict(User.Role.choices):
+            return Response(
+                {"role": "Rol no válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = AdminUserUpdateSerializer(
+            user,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        updated_user = serializer.save()
+        if request.data.get("password") and request.user.pk == user.pk:
+            update_session_auth_hash(request, updated_user)
+        if role is not None:
+            updated_user.role = role
+            updated_user.save(update_fields=["role"])
+        return Response(UserListSerializer(updated_user).data)
 
     def delete(self, request, user_id):
         if request.user.pk == user_id:

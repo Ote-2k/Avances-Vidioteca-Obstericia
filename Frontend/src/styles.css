@@ -148,6 +148,11 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .management-row > span { display: grid; gap: 4px; }
 .management-row small { color: var(--muted); }
 .management-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.user-management-row { align-items: flex-start; }
+.user-edit-form { display: grid; width: min(100%, 560px); gap: 12px; }
+.user-edit-form > label { display: grid; gap: 6px; font-size: .9rem; font-weight: 600; }
+.user-edit-form input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }
+.user-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .assignment-edit-form { display: grid; width: min(100%, 520px); gap: 10px; }
 .assignment-edit-form label { display: grid; gap: 6px; font-size: .9rem; }
 .assignment-edit-form > label input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }

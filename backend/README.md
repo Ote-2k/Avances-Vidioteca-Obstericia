@@ -186,6 +186,11 @@ El API Root también ofrece `/api/usuarios/`, un listado paginado y de solo
 lectura accesible únicamente para cuentas con el rol de aplicación `admin`.
 Devuelve solo ID, correo, nombre, apellido y rol; no permite consultar cuentas
 individuales por esta ruta ni expone contraseñas o permisos internos.
+El panel administrativo puede crear, cambiar el rol, editar correo y nombre,
+restablecer contraseña o eliminar una cuenta mediante `/api/usuarios/manage/`
+y `/api/usuarios/manage/{id}/`. La contraseña es opcional al editar y se guarda
+con los validadores y el hash de Django; los demás usuarios deberán iniciar
+sesión de nuevo después de un cambio de contraseña.
 
 ## Datos de demostración
 

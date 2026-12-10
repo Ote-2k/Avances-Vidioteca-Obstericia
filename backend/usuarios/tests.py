@@ -346,6 +346,10 @@ class UserListApiTests(TestCase):
             last_name="Ejemplo",
         )
         self.list_url = reverse("user-list")
+        self.manage_url = reverse(
+            "usuarios:manage-user-detail",
+            args=(self.user.pk,),
+        )
 
     def test_api_root_links_to_user_list(self):
         self.client.force_authenticate(self.admin)
@@ -419,6 +423,80 @@ class UserListApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(User.objects.filter(email="nuevo@example.com").exists())
+
+    def test_admin_can_update_user_email_name_and_password(self):
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            self.manage_url,
+            {
+                "email": "ana.actualizada@example.com",
+                "first_name": "Ana María",
+                "last_name": "Nueva",
+                "password": "Nueva-clave-segura-123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["email"], "ana.actualizada@example.com")
+        self.assertEqual(response.data["first_name"], "Ana María")
+        self.assertEqual(response.data["last_name"], "Nueva")
+        self.assertNotIn("password", response.data)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Nueva-clave-segura-123"))
+        self.assertFalse(self.user.check_password("Clave-segura-123"))
+
+    def test_admin_can_update_user_profile_without_changing_password(self):
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            self.manage_url,
+            {"first_name": "Ana actualizada"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Ana actualizada")
+        self.assertTrue(self.user.check_password("Clave-segura-123"))
+
+    def test_admin_update_rejects_duplicate_email_and_weak_password(self):
+        existing_user = User.objects.create_user(
+            email="otro@example.com",
+            password="Clave-segura-123",
+        )
+        self.client.force_authenticate(self.admin)
+
+        duplicate_response = self.client.patch(
+            self.manage_url,
+            {"email": existing_user.email},
+            format="json",
+        )
+        weak_password_response = self.client.patch(
+            self.manage_url,
+            {"password": "123"},
+            format="json",
+        )
+
+        self.assertEqual(duplicate_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(weak_password_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alumna@example.com")
+        self.assertTrue(self.user.check_password("Clave-segura-123"))
+
+    def test_only_admin_can_update_user_account_details(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.patch(
+            self.manage_url,
+            {"first_name": "No autorizado"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Ana")
 
     def test_user_list_is_paginated(self):
         User.objects.bulk_create(
