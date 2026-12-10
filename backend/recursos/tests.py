@@ -844,6 +844,49 @@ class RecursoApiTests(TestCase):
 
                 self.assertEqual(response.status_code, 201)
                 self.assertIn("documentos/", response.data["archivo"])
+                clear_response = self.client.patch(
+                    reverse("documento-detail", args=(response.data["id"],)),
+                    {
+                        "clear_archivo": True,
+                        "url": "https://example.com/apuntes",
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(clear_response.status_code, 200)
+                self.assertFalse(clear_response.data["archivo"])
+                self.assertEqual(clear_response.data["url"], "https://example.com/apuntes")
+
+    def test_teacher_can_upload_video_and_replace_it_with_external_url(self):
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self.client.force_authenticate(self.professor)
+                upload_response = self.client.patch(
+                    reverse("recurso-detail", args=(self.resource.pk,)),
+                    {
+                        "video_file": SimpleUploadedFile(
+                            "clase.webm",
+                            b"video de prueba",
+                            content_type="video/webm",
+                        ),
+                        "video_url": "",
+                    },
+                    format="multipart",
+                )
+                url_response = self.client.patch(
+                    reverse("recurso-detail", args=(self.resource.pk,)),
+                    {
+                        "clear_video_file": "true",
+                        "video_url": "https://example.com/clase",
+                    },
+                    format="json",
+                )
+
+        self.assertEqual(upload_response.status_code, 200)
+        self.assertIn("videos/", upload_response.data["video_file"])
+        self.assertEqual(url_response.status_code, 200)
+        self.assertFalse(url_response.data["video_file"])
+        self.assertEqual(url_response.data["video_url"], "https://example.com/clase")
 
 
 class RecursoAdminTests(TestCase):

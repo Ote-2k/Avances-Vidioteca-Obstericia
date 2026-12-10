@@ -5,7 +5,6 @@ import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
 import { createAssignment, deleteAssignment, listAssignments, updateAssignmentDetails } from "../services/courses";
-import { deleteCourseCover, saveCourseCover } from "../services/courseCovers";
 import type { CourseSummary } from "../types";
 
 interface BackendUserRecord {
@@ -135,28 +134,11 @@ export function AdminPage() {
 
 		setAssignmentBusy(true);
 		setAssignmentFormError("");
-		const coverLocalKey = crypto.randomUUID();
-		let coverSaved = false;
-		let createdAssignment = false;
 		try {
-			setStatus("Guardando miniatura en este navegador...");
-			await saveCourseCover(coverLocalKey, assignmentCover);
-			coverSaved = true;
-			setStatus("Creando asignatura...");
+			setStatus("Subiendo miniatura y creando asignatura...");
 			const title = assignmentTitle.trim();
-			const assignmentId = await createAssignment(title, professorUids, coverLocalKey);
-			createdAssignment = true;
-			setAssignments((current) => [
-				...current,
-				{
-					id: assignmentId,
-					title,
-					coverLocalKey,
-					ownerUid: professorUids[0],
-					professorUids,
-					published: true
-				}
-			]);
+			const created = await createAssignment(title, professorUids, assignmentCover);
+			setAssignments((current) => [...current, created]);
 			setAssignmentTitle("");
 			setAssignmentProfessorUids([]);
 			setAssignmentCover(null);
@@ -165,9 +147,6 @@ export function AdminPage() {
 			setStatus("Asignatura creada correctamente.");
 		} catch (error) {
 			console.error(error);
-			if (coverSaved && !createdAssignment) {
-				await deleteCourseCover(coverLocalKey).catch(() => {});
-			}
 			setAssignmentFormError(error instanceof Error ? `No se pudo crear la asignatura: ${error.message}` : "No se pudo crear la asignatura.");
 		} finally {
 			setAssignmentBusy(false);
@@ -200,37 +179,30 @@ export function AdminPage() {
 			return;
 		}
 		setAssignmentActionBusyId(assignment.id);
-		const newCoverKey = editingAssignmentCover ? crypto.randomUUID() : undefined;
-		let newCoverSaved = false;
 		try {
-			if (editingAssignmentCover && newCoverKey) {
-				await saveCourseCover(newCoverKey, editingAssignmentCover);
-				newCoverSaved = true;
-			}
-			await updateAssignmentDetails(assignment.id, title, professorUids, newCoverKey);
+			const updated = await updateAssignmentDetails(
+				assignment.id,
+				title,
+				professorUids,
+				editingAssignmentCover || undefined
+			);
 			setAssignments((current) =>
 				current.map((item) =>
 					item.id === assignment.id
 						? {
 								...item,
 								title,
+								coverUrl: updated.coverUrl,
 								ownerUid: professorUids[0],
-								professorUids,
-								...(newCoverKey ? { coverLocalKey: newCoverKey, coverUrl: "" } : {})
+								professorUids
 							}
 						: item
 				)
 			);
-			if (newCoverKey && assignment.coverLocalKey) {
-				await deleteCourseCover(assignment.coverLocalKey).catch(() => {});
-			}
 			setStatus("Asignatura actualizada.");
 			cancelEditingAssignment();
 		} catch (error) {
 			console.error("No se pudo actualizar la asignatura:", error);
-			if (newCoverSaved && newCoverKey) {
-				await deleteCourseCover(newCoverKey).catch(() => {});
-			}
 			setStatus(error instanceof Error ? `No se pudo actualizar la asignatura: ${error.message}` : "No se pudo actualizar la asignatura.");
 		} finally {
 			setAssignmentActionBusyId("");
@@ -243,9 +215,6 @@ export function AdminPage() {
 		try {
 			await deleteAssignment(assignment.id);
 			setAssignments((current) => current.filter((item) => item.id !== assignment.id));
-			if (assignment.coverLocalKey) {
-				await deleteCourseCover(assignment.coverLocalKey).catch(() => {});
-			}
 			setStatus("Asignatura y recursos eliminados.");
 			if (editingAssignmentId === assignment.id) cancelEditingAssignment();
 		} catch (error) {

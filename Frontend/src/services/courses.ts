@@ -23,6 +23,7 @@ interface BackendAsignatura {
 	title: string;
 	description?: string;
 	cover_url?: string;
+	cover_file?: string | null;
 	owner?: number | null;
 	assigned_professors?: number[];
 	enrolled_students?: number[];
@@ -43,6 +44,15 @@ interface BackendDocumento {
 	description?: string;
 	archivo?: string | null;
 	url?: string;
+}
+
+export interface ResourceDocumentChanges {
+	title: string;
+	description: string;
+	format: string;
+	url: string;
+	file?: File;
+	clearFile?: boolean;
 }
 
 interface BackendComentario {
@@ -90,7 +100,8 @@ function mapMaterial(doc: BackendDocumento): ResourceMaterial {
 		title: doc.title || "Documento",
 		format: doc.format || "PDF",
 		description: doc.description || "",
-		url: doc.archivo || doc.url || undefined
+		url: doc.archivo || doc.url || undefined,
+		isUploaded: Boolean(doc.archivo)
 	};
 }
 
@@ -118,6 +129,7 @@ function mapResource(item: BackendRecurso, unitMap: Map<number, string>): Resour
 		isHidden: Boolean(item.is_hidden),
 		isDraft: Boolean(item.is_draft),
 		videoUrl: item.video_file || item.video_url || undefined,
+		videoIsFile: Boolean(item.video_file),
 		trimStart: typeof item.trim_start === "number" ? item.trim_start : 0,
 		trimEnd: typeof item.trim_end === "number" ? item.trim_end : null,
 		materials: Array.isArray(item.materials) ? item.materials.map(mapMaterial) : [],
@@ -134,7 +146,7 @@ function mapAsignatura(item: BackendAsignatura): CourseSummary {
 		id: String(item.id),
 		title: item.title || "Asignatura sin nombre",
 		description: item.description || "",
-		coverUrl: item.cover_url || "",
+		coverUrl: item.cover_file || item.cover_url || "",
 		ownerUid: ownerStr,
 		professorUids,
 		published: item.published !== false
@@ -207,15 +219,16 @@ export async function getAssignmentTitle(assignmentId: string, role: UserRole, _
 /**
  * Crea una nueva asignatura en Django y una unidad inicial por defecto.
  */
-export async function createAssignment(title: string, professorUids: string[], _coverLocalKey = ""): Promise<string> {
+export async function createAssignment(title: string, professorUids: string[], coverFile: File): Promise<CourseSummary> {
+	const form = new FormData();
+	form.append("title", title);
+	form.append("description", "");
+	form.append("published", "true");
+	form.append("cover_file", coverFile);
+	professorUids.forEach((uid) => form.append("assigned_professors", uid));
 	const created = await apiRequest<BackendAsignatura>("/api/asignaturas/", {
 		method: "POST",
-		body: JSON.stringify({
-			title,
-			description: "",
-			assigned_professors: professorUids.map(Number),
-			published: true
-		})
+		body: form
 	});
 
 	await apiRequest(`/api/asignaturas/${created.id}/unidades/`, {
@@ -223,7 +236,7 @@ export async function createAssignment(title: string, professorUids: string[], _
 		body: JSON.stringify({ name: "Unidad principal" })
 	});
 
-	return String(created.id);
+	return mapAsignatura(created);
 }
 
 export async function renameAssignment(id: string, title: string): Promise<void> {
@@ -237,12 +250,22 @@ export async function updateAssignmentDetails(
 	id: string,
 	title: string,
 	professorUids: string[],
-	_coverLocalKey?: string
-): Promise<void> {
-	await apiRequest(`/api/asignaturas/${id}/`, {
+	coverFile?: File
+): Promise<CourseSummary> {
+	const body: BodyInit = coverFile
+		? (() => {
+			const form = new FormData();
+			form.append("title", title);
+			form.append("cover_file", coverFile);
+			professorUids.forEach((uid) => form.append("assigned_professors", uid));
+			return form;
+		})()
+		: JSON.stringify({ title, assigned_professors: professorUids.map(Number) });
+	const updated = await apiRequest<BackendAsignatura>(`/api/asignaturas/${id}/`, {
 		method: "PATCH",
-		body: JSON.stringify({ title, assigned_professors: professorUids.map(Number) })
+		body
 	});
+	return mapAsignatura(updated);
 }
 
 export async function deleteAssignment(id: string): Promise<void> {
@@ -290,25 +313,100 @@ export async function getResource(_assignmentId: string, resourceId: string, rol
 	}
 }
 
-export async function updateResource(_assignmentId: string, resourceId: string, changes: Partial<ResourceSummary>): Promise<void> {
+export async function updateResource(
+	_assignmentId: string,
+	resourceId: string,
+	changes: Partial<ResourceSummary> & { videoFile?: Blob | null }
+): Promise<ResourceSummary | null> {
 	const payload: Record<string, unknown> = {};
 	if (changes.title !== undefined) payload.title = changes.title;
 	if (changes.description !== undefined) payload.description = changes.description;
 	if (changes.isHidden !== undefined) payload.is_hidden = changes.isHidden;
 	if (changes.isDraft !== undefined) payload.is_draft = changes.isDraft;
 	if (changes.videoUrl !== undefined) payload.video_url = changes.videoUrl;
+	if (changes.videoFile === null) payload.clear_video_file = true;
 	if (changes.trimStart !== undefined) payload.trim_start = changes.trimStart;
 	if (changes.trimEnd !== undefined) payload.trim_end = changes.trimEnd;
 	if (changes.unitId !== undefined && !Number.isNaN(Number(changes.unitId))) {
 		payload.unidad = Number(changes.unitId);
 	}
 
-	if (Object.keys(payload).length > 0) {
-		await apiRequest(`/api/recursos/${resourceId}/`, {
+	if (Object.keys(payload).length > 0 || changes.videoFile instanceof Blob) {
+		let body: BodyInit;
+		if (changes.videoFile instanceof Blob) {
+			const form = new FormData();
+			Object.entries(payload).forEach(([key, value]) => form.append(key, String(value)));
+			form.append("video_file", changes.videoFile, "video.webm");
+			body = form;
+		} else {
+			body = JSON.stringify(payload);
+		}
+		const result = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`, {
 			method: "PATCH",
-			body: JSON.stringify(payload)
+			body
 		});
+		return mapResource(result, new Map());
 	}
+	return null;
+}
+
+export async function createResourceDocument(
+	resourceId: string,
+	changes: ResourceDocumentChanges
+): Promise<ResourceMaterial> {
+	const body: BodyInit = changes.file
+		? (() => {
+			const form = new FormData();
+			form.append("recurso", resourceId);
+			form.append("title", changes.title);
+			form.append("description", changes.description);
+			form.append("format", changes.format);
+			form.append("archivo", changes.file);
+			return form;
+		})()
+		: JSON.stringify({
+			recurso: Number(resourceId),
+			title: changes.title,
+			description: changes.description,
+			format: changes.format,
+			url: changes.url
+		});
+	const result = await apiRequest<BackendDocumento>("/api/documentos/", {
+		method: "POST",
+		body
+	});
+	return mapMaterial(result);
+}
+
+export async function updateResourceDocument(
+	documentId: string,
+	changes: ResourceDocumentChanges
+): Promise<ResourceMaterial> {
+	const payload: Record<string, unknown> = {
+		title: changes.title,
+		description: changes.description,
+		format: changes.format
+	};
+	payload.url = changes.url;
+	if (changes.clearFile) payload.clear_archivo = true;
+	let body: BodyInit;
+	if (changes.file) {
+		const form = new FormData();
+		Object.entries(payload).forEach(([key, value]) => form.append(key, String(value)));
+		form.append("archivo", changes.file);
+		body = form;
+	} else {
+		body = JSON.stringify(payload);
+	}
+	const result = await apiRequest<BackendDocumento>(`/api/documentos/${documentId}/`, {
+		method: "PATCH",
+		body
+	});
+	return mapMaterial(result);
+}
+
+export async function deleteResourceDocument(documentId: string): Promise<void> {
+	await apiRequest(`/api/documentos/${documentId}/`, { method: "DELETE" });
 }
 
 export async function deleteResource(_assignmentId: string, resourceId: string): Promise<void> {

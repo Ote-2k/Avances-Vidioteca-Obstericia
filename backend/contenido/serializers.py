@@ -30,6 +30,7 @@ class AsignaturaSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "cover_url",
+            "cover_file",
             "owner",
             "assigned_professors",
             "enrolled_students",
@@ -38,6 +39,17 @@ class AsignaturaSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = ("id", "owner", "created_at", "updated_at")
+
+    def validate_cover_file(self, file):
+        if file.size >= 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "La miniatura debe pesar menos de 5 MB."
+            )
+        if file.name.rsplit(".", 1)[-1].lower() not in {"jpg", "jpeg", "png", "webp"}:
+            raise serializers.ValidationError(
+                "La miniatura debe estar en formato JPG, PNG o WebP."
+            )
+        return file
 
 
 class UnidadSerializer(serializers.ModelSerializer):

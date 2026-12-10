@@ -1,8 +1,8 @@
 /**
- * Gestión de videos locales con conversión a WebM y almacenamiento local.
+ * Procesamiento de videos en el navegador antes de subirlos al backend.
  *
  * FFmpeg.wasm convierte los videos en el navegador antes de guardarlos en
- * IndexedDB, sin depender de un almacenamiento remoto.
+ * R2 mediante la API de Django.
  */
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile } from "@ffmpeg/util";
@@ -123,17 +123,6 @@ async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
 	}
 }
 
-function openVideoDatabase(): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		const request = indexedDB.open("videoteca-local-videos", 1);
-		request.onupgradeneeded = () => {
-			if (!request.result.objectStoreNames.contains("videos")) request.result.createObjectStore("videos");
-		};
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error || new Error("No se pudo abrir el almacenamiento local."));
-	});
-}
-
 async function getFFmpeg(): Promise<FFmpeg> {
 	if (!ffmpegPromise) {
 		const ffmpeg = new FFmpeg();
@@ -148,9 +137,9 @@ async function getFFmpeg(): Promise<FFmpeg> {
 }
 
 /**
- * Convierte un video a WebM y lo guarda en IndexedDB usando una clave estable.
+ * Convierte un video a WebM y devuelve el archivo para subirlo al backend.
  */
-export async function saveTranscodedVideo(key: string, file: File, onProgress?: (progress: number) => void): Promise<Blob> {
+export async function transcodeVideo(file: File, onProgress?: (progress: number) => void): Promise<Blob> {
 	if (file.size > 250 * 1024 * 1024) throw new Error("El video original supera el límite de 250 MB.");
 	onProgress?.(0);
 	const ffmpeg = await getFFmpeg();
@@ -197,59 +186,10 @@ export async function saveTranscodedVideo(key: string, file: File, onProgress?: 
 		const videoBytes = typeof output === "string" ? new TextEncoder().encode(output) : Uint8Array.from(output);
 		const video = new Blob([videoBytes.buffer as ArrayBuffer], { type: "video/webm" });
 		if (video.size > 300 * 1024 * 1024) throw new Error("El video WebM convertido supera el límite de 300 MB.");
-		const database = await openVideoDatabase();
-		try {
-			await new Promise<void>((resolve, reject) => {
-				const transaction = database.transaction("videos", "readwrite");
-				transaction.objectStore("videos").put(video, key);
-				transaction.oncomplete = () => resolve();
-				transaction.onerror = () => reject(transaction.error || new Error("No se pudo guardar el video."));
-				transaction.onabort = () => reject(transaction.error || new Error("Se canceló el guardado del video."));
-			});
-		} catch (error) {
-			if (error instanceof DOMException && error.name === "QuotaExceededError") {
-				throw new Error("No hay suficiente espacio disponible en el navegador para guardar este video.");
-			}
-			throw error;
-		} finally {
-			database.close();
-		}
 		return video;
 	} finally {
 		await Promise.all([inputName, outputName].map((name) => ffmpeg.deleteFile(name).catch(() => {})));
 		ffmpeg.off("progress", handleProgress);
 		ffmpeg.off("log", handleLog);
-	}
-}
-
-/**
- * Recupera la URL de un video local almacenado en el navegador.
- */
-export async function getLocalVideoUrl(key: string): Promise<string> {
-	const database = await openVideoDatabase();
-	const video = await new Promise<Blob | undefined>((resolve, reject) => {
-		const request = database.transaction("videos", "readonly").objectStore("videos").get(key);
-		request.onsuccess = () => resolve(request.result as Blob | undefined);
-		request.onerror = () => reject(request.error || new Error("No se pudo leer el video local."));
-	});
-	database.close();
-	if (!video) throw new Error("El archivo solo existe en el navegador donde se subió.");
-	return URL.createObjectURL(video);
-}
-
-/**
- * Removes a locally stored video when resource creation fails or the resource is deleted.
- */
-export async function deleteLocalVideo(key: string): Promise<void> {
-	const database = await openVideoDatabase();
-	try {
-		await new Promise<void>((resolve, reject) => {
-			const transaction = database.transaction("videos", "readwrite");
-			transaction.objectStore("videos").delete(key);
-			transaction.oncomplete = () => resolve();
-			transaction.onerror = () => reject(transaction.error || new Error("No se pudo eliminar el video local."));
-		});
-	} finally {
-		database.close();
 	}
 }

@@ -1,39 +1,15 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getCourseCoverUrl } from "../services/courseCovers";
 import { StudentNavigationPanel, useStudentNavigation } from "./StudentNavigation";
 import universityLogo from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO.svg";
-
-export function useCourseCoverUrl(localKey?: string, fallbackUrl?: string) {
-	const [localUrl, setLocalUrl] = useState("");
-	useEffect(() => {
-		let active = true;
-		let objectUrl = "";
-		setLocalUrl("");
-		if (!localKey) return;
-		void getCourseCoverUrl(localKey).then((url) => {
-			objectUrl = url;
-			if (active) setLocalUrl(url);
-			else URL.revokeObjectURL(url);
-		}).catch(() => {
-			if (active) setLocalUrl("");
-		});
-		return () => {
-			active = false;
-			if (objectUrl) URL.revokeObjectURL(objectUrl);
-		};
-	}, [localKey]);
-	return localUrl || fallbackUrl || "";
-}
 
 /**
  * Layout base para todas las vistas internas de la videoteca.
  */
-export function WorkspaceLayout({ title, titleActions, children, bannerUrl, bannerLocalKey, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; titleActions?: React.ReactNode; bannerUrl?: string; bannerLocalKey?: string; backHref?: string; backLabel?: string }>) {
+export function WorkspaceLayout({ title, titleActions, children, bannerUrl, backHref, backLabel }: React.PropsWithChildren<{ title: React.ReactNode; titleActions?: React.ReactNode; bannerUrl?: string; backHref?: string; backLabel?: string }>) {
 	const { profile, logout } = useAuth();
 	const navigation = useStudentNavigation();
-	const resolvedBannerUrl = useCourseCoverUrl(bannerLocalKey, bannerUrl);
+	const resolvedBannerUrl = bannerUrl || "";
 	const showIdentity = Boolean(profile);
 	const showStudentNavigation = (profile?.role === "alumno" || profile?.role === "profesor") && Boolean(profile.uid);
 	const panelOpen = navigation?.panelOpen ?? false;

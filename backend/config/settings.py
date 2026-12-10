@@ -351,6 +351,7 @@ if configured_r2_values:
             "addressing_style": "path",
             "default_acl": None,
             "querystring_auth": True,
+            "querystring_expire": 86400,
             "file_overwrite": False,
         },
     }

@@ -6,8 +6,10 @@ import { MaterialDocumentIcon, MaterialLink, ResourceDescription, isPdfMaterial 
 import { FavoriteButton, useStudentNavigation } from "../components/StudentNavigation";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
-import { addResourceComment, deleteResource, getAssignmentTitle, getResource, getResourceComments, updateResource } from "../services/courses";
+import { addResourceComment, createResourceDocument, deleteResource, deleteResourceDocument, getAssignmentTitle, getResource, getResourceComments, updateResource, updateResourceDocument } from "../services/courses";
+import { validateDocumentFile } from "../services/fileValidation";
 import { resourceNavigationItem } from "../services/studentNavigation";
+import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
 import type { CourseComment, ResourceMaterial, ResourcePopup, ResourceSummary } from "../types";
 
@@ -21,7 +23,6 @@ export function ResourcePage() {
 	const [resource, setResource] = useState<ResourceSummary | null>(null);
 	const [assignmentTitle, setAssignmentTitle] = useState("");
 	const recordedVisit = useRef("");
-	const initialResource = useRef<ResourceSummary | null>(null);
 	const [comments, setComments] = useState<CourseComment[]>([]);
 	const [status, setStatus] = useState("Cargando recurso...");
 	const [editMode, setEditMode] = useState(false);
@@ -92,15 +93,14 @@ export function ResourcePage() {
 		setTitleInput(loaded?.title || "");
 		setDescriptionInput(loaded?.description || "");
 		setIsHiddenInput(Boolean(loaded?.isHidden && !loaded?.isDraft));
-		setVideoSource(loaded?.videoUrl ? "url" : "file");
-		setVideoUrlInput(loaded?.videoUrl || "");
+		setVideoSource(loaded?.videoIsFile ? "file" : loaded?.videoUrl ? "url" : "file");
+		setVideoUrlInput(loaded && !loaded.videoIsFile ? loaded.videoUrl || "" : "");
 		setTrimStartInput(loaded?.trimStart ? String(loaded.trimStart) : "");
 		setTrimEndInput(loaded?.trimEnd == null ? "" : String(loaded.trimEnd));
 		setSelectedVideoFile(null);
 		setVideoThumbnailPreview("");
 		setThumbnailStatus("");
 		setActiveVideoEditor(null);
-		initialResource.current = loaded ? { ...loaded, materials: [...loaded.materials], popups: [...loaded.popups] } : null;
 		setComments(loadedComments);
 		setStatus(loaded ? "" : "No se encontró el recurso o no está publicado.");
 		setEditMode(Boolean(canManageContent && (location.state as { startInEdit?: boolean } | null)?.startInEdit));
@@ -108,7 +108,6 @@ export function ResourcePage() {
 	useEffect(() => {
 		setEditMode(false);
 		setRecentlyCreated(null);
-		initialResource.current = null;
 		void load().catch((error: unknown) => { console.error(error); setStatus("No se pudo cargar el recurso."); });
 	}, [assignmentId, resourceId, profile, location.state]);
 	useEffect(() => {
@@ -134,11 +133,8 @@ export function ResourcePage() {
 		void navigation?.recordVisit(resourceNavigationItem(assignmentId, assignmentTitle, resource.id, resource.title));
 	}, [assignmentId, assignmentTitle, canUseQuickNavigation, location.key, navigation?.recordVisit, resource]);
 	useEffect(() => {
-		let objectUrl = "";
-		if (resource?.videoLocalKey) import("../services/videoFiles").then(({ getLocalVideoUrl }) => getLocalVideoUrl(resource.videoLocalKey!)).then((url) => { objectUrl = url; setVideoUrl(url); }).catch(() => setStatus("El video local no está disponible en este navegador."));
-		else setVideoUrl(resource?.videoUrl || "");
-		return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
-	}, [resource?.videoLocalKey, resource?.videoUrl]);
+		setVideoUrl(resource?.videoUrl || "");
+	}, [resource?.videoUrl]);
 	useEffect(() => {
 		if (!selectedVideoFile) {
 			setSelectedVideoPreviewUrl("");
@@ -156,11 +152,9 @@ export function ResourcePage() {
 	}, [descriptionInput, activeVideoEditor]);
 	async function save() {
 		if (!resource || !assignmentId || !resourceId || saveBusy) return;
-		const originalMaterials = initialResource.current?.materials || [];
 		setSaveBusy(true);
 		setSaveError("");
 		setSaveStage("saving");
-		let newlySavedVideoKey: string | null = null;
 		try {
 			setStatus("Guardando cambios...");
 			const title = titleInput.trim();
@@ -193,46 +187,32 @@ export function ResourcePage() {
 			if (unavailableTimestamp) {
 				throw new Error(`No existe el momento [${unavailableTimestamp.label}] de la descripción en el video.`);
 			}
-			let videoLocalKey = videoSource === "file" ? resource.videoLocalKey || "" : "";
-			let videoUrl = videoSource === "url" ? videoUrlInput.trim() : "";
+			const videoUrl = videoSource === "url" ? videoUrlInput.trim() : "";
+			let uploadedVideo: Blob | undefined;
 			let thumbnailUrl = resource.thumbnailUrl || "";
 			const videoFile = videoSource === "file" ? selectedVideoFile : null;
-			if (videoSource === "file" && !videoFile && !videoLocalKey) {
+			if (videoSource === "file" && !videoFile && !resource.videoIsFile) {
 				throw new Error("Selecciona el archivo de video.");
 			}
 			if (videoSource === "url" && !videoUrl) {
 				throw new Error("Ingresa la URL del video.");
 			}
-			const { generateVideoThumbnail } = await import("../services/videoFiles");
 			if (videoSource === "file" && videoFile) {
 				setSaveStage("compressing");
 				setStatus("Comprimiendo video a WebM...");
-				videoLocalKey = `${assignmentId}/${resourceId}/${crypto.randomUUID()}`;
-				newlySavedVideoKey = videoLocalKey;
-				const { saveTranscodedVideo } = await import("../services/videoFiles");
-				const webmVideo = await saveTranscodedVideo(videoLocalKey, videoFile, (progress) => setStatus(`Comprimiendo video a WebM: ${progress}%`));
+				uploadedVideo = await transcodeVideo(videoFile, (progress) => setStatus(`Comprimiendo video a WebM: ${progress}%`));
 				setStatus("Generando miniatura del video...");
-				thumbnailUrl = await generateVideoThumbnail(webmVideo);
+				thumbnailUrl = await generateVideoThumbnail(uploadedVideo);
 				setSaveStage("saving");
+				setStatus("Subiendo video y guardando cambios en R2...");
+			} else {
 				setStatus("Guardando cambios...");
-			} else if (videoSource === "url" && (videoUrl !== resource.videoUrl || (!thumbnailUrl && !resource.videoUrl))) {
-				thumbnailUrl = await generateVideoThumbnail(videoUrl);
-			} else if (videoSource === "file" && !thumbnailUrl && videoLocalKey) {
-				const { getLocalVideoUrl } = await import("../services/videoFiles");
-				const localVideoUrl = await getLocalVideoUrl(videoLocalKey);
-				try {
-					thumbnailUrl = await generateVideoThumbnail(localVideoUrl);
-				} finally {
-					URL.revokeObjectURL(localVideoUrl);
-				}
 			}
-			if (!thumbnailUrl) throw new Error("No se pudo generar la miniatura del video.");
-			await updateResource(assignmentId, resourceId, {
+			const savedResource = await updateResource(assignmentId, resourceId, {
 				title,
 				description,
 				videoUrl,
-				thumbnailUrl,
-				videoLocalKey,
+				videoFile: uploadedVideo ?? (videoSource === "url" ? null : undefined),
 				trimStart,
 				trimEnd,
 				isDraft: false,
@@ -240,29 +220,16 @@ export function ResourcePage() {
 			});
 			const updatedResource = {
 				...resource,
+				...(savedResource || {}),
 				title,
 				description,
-				videoUrl,
 				thumbnailUrl,
-				videoLocalKey,
 				trimStart,
 				trimEnd,
 				isDraft: false,
 				isHidden: isHiddenInput
 			};
 			setResource(updatedResource);
-			initialResource.current = { ...updatedResource, materials: [...updatedResource.materials], popups: [...updatedResource.popups] };
-			if (resource.videoLocalKey && resource.videoLocalKey !== videoLocalKey) {
-				const { deleteLocalVideo } = await import("../services/videoFiles");
-				await deleteLocalVideo(resource.videoLocalKey).catch((error: unknown) => console.warn("El video se reemplazó, pero no se pudo eliminar la versión local anterior.", error));
-			}
-			const retainedLocalKeys = new Set(updatedResource.materials.map((material) => material.localKey).filter((key): key is string => Boolean(key)));
-			for (const material of originalMaterials) {
-				if (!material.localKey || retainedLocalKeys.has(material.localKey)) continue;
-				const { deleteLocalMaterial } = await import("../services/materialFiles");
-				await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("El recurso se guardó, pero no se pudo eliminar un documento local retirado.", error));
-			}
-			newlySavedVideoKey = null;
 			setSaveError("");
 			setEditMode(false);
 			setSelectedVideoFile(null);
@@ -276,10 +243,6 @@ export function ResourcePage() {
 			setSaveError(message);
 			setStatus(`No se pudieron guardar los cambios: ${message}`);
 		} finally {
-			if (newlySavedVideoKey) {
-				const { deleteLocalVideo } = await import("../services/videoFiles");
-				await deleteLocalVideo(newlySavedVideoKey).catch((error: unknown) => console.warn("No se pudo limpiar el nuevo video local.", error));
-			}
 			setSaveBusy(false);
 			setSaveStage("idle");
 		}
@@ -293,7 +256,6 @@ export function ResourcePage() {
 		if (!file) return;
 		try {
 			setThumbnailStatus("Generando miniatura...");
-			const { generateVideoThumbnail } = await import("../services/videoFiles");
 			const preview = await generateVideoThumbnail(file);
 			if (thumbnailRequestId.current === requestId) {
 				setVideoThumbnailPreview(preview);
@@ -308,31 +270,10 @@ export function ResourcePage() {
 	}
 	async function cancelEditing() {
 		if (!resource || !assignmentId || !resourceId || saveBusy) return;
-		if (!window.confirm("¿Estás seguro? Se descartarán los cambios y volverás a la asignatura.")) return;
+		if (!window.confirm("¿Estás seguro? Se descartarán los cambios pendientes. Los documentos ya guardados se conservarán.")) return;
 		try {
-			const original = initialResource.current;
 			if (resource.isDraft) {
 				await deleteResource(assignmentId, resourceId);
-				if (resource.videoLocalKey) {
-					const { deleteLocalVideo } = await import("../services/videoFiles");
-					await deleteLocalVideo(resource.videoLocalKey).catch((error: unknown) => console.warn("No se pudo eliminar el video local del borrador cancelado.", error));
-				}
-				for (const material of resource.materials) {
-					if (!material.localKey) continue;
-					const { deleteLocalMaterial } = await import("../services/materialFiles");
-					await deleteLocalMaterial(material.localKey).catch((error: unknown) => console.warn("No se pudo eliminar un documento del borrador cancelado.", error));
-				}
-			} else if (original) {
-				const originalLocalKeys = new Set(original.materials.map((material) => material.localKey).filter((key): key is string => Boolean(key)));
-				const discardedLocalKeys = new Set(resource.materials.map((material) => material.localKey).filter((key): key is string => typeof key === "string" && key.length > 0 && !originalLocalKeys.has(key)));
-				await updateResource(assignmentId, resourceId, {
-					materials: original.materials,
-					popups: original.popups
-				});
-				for (const localKey of discardedLocalKeys) {
-					const { deleteLocalMaterial } = await import("../services/materialFiles");
-					await deleteLocalMaterial(localKey).catch((error: unknown) => console.warn("No se pudo eliminar un adjunto local descartado.", error));
-				}
 			}
 			navigate(`/profesor/asignaturas/${assignmentId}`);
 		} catch (error) {
@@ -366,7 +307,6 @@ export function ResourcePage() {
 			setStatus("Selecciona un archivo o escribe una URL.");
 			return;
 		}
-		let localKey = "";
 		let material: ResourceMaterial = { id: crypto.randomUUID(), title: String(form.get("title") || "").trim(), format: String(form.get("format") || "Enlace"), description: String(form.get("description") || "").trim(), url };
 		const pdfPageValue = String(form.get("pdfPage") || "").trim();
 		const pdfPage = pdfPageValue ? Number(pdfPageValue) : undefined;
@@ -380,24 +320,18 @@ export function ResourcePage() {
 		}
 		if (pdfPage) material = { ...material, pdfPage };
 		try {
-			if (file instanceof File && file.size) {
-				setStatus("Guardando documento en este navegador...");
-				const { saveLocalMaterial } = await import("../services/materialFiles");
-				localKey = `${assignmentId}/${resourceId}/${material.id}`;
-				const saved = await saveLocalMaterial(localKey, file);
-				material = { ...material, localKey, format: saved.format };
-			}
-			const nextMaterials = [...resource.materials, material];
-			try {
-				await updateResource(assignmentId, resourceId, { materials: nextMaterials });
-			} catch (error) {
-				if (localKey) {
-					const { deleteLocalMaterial } = await import("../services/materialFiles");
-					await deleteLocalMaterial(localKey).catch((cleanupError: unknown) => console.warn("No se pudo limpiar el documento local tras un error al guardar.", cleanupError));
-				}
-				throw error;
-			}
-			setResource({ ...resource, materials: nextMaterials });
+			const upload = file instanceof File && file.size ? file : undefined;
+			const format = upload ? validateDocumentFile(upload) : "Enlace";
+			setStatus(upload ? "Subiendo documento a R2..." : "Guardando enlace...");
+			const saved = await createResourceDocument(resourceId, {
+				title: material.title,
+				format,
+				description: material.description || "",
+				url: upload ? "" : url,
+				file: upload
+			});
+			material = { ...saved, ...(pdfPage ? { pdfPage } : {}) };
+			setResource((current) => current ? { ...current, materials: [...current.materials, material] } : current);
 			setRecentlyCreated({ type: "material", id: material.id });
 			setStatus("");
 			formElement.reset();
@@ -412,11 +346,13 @@ export function ResourcePage() {
 	}
 	async function removeMaterial(materialId: string) {
 		if (!resource || !assignmentId || !resourceId) return;
-		const materials = resource.materials.filter((material) => material.id !== materialId);
-		const popups = resource.popups.filter((popup) => popup.materialId !== materialId);
 		try {
-			await updateResource(assignmentId, resourceId, { materials, popups });
-			setResource({ ...resource, materials, popups });
+			await deleteResourceDocument(materialId);
+			setResource({
+				...resource,
+				materials: resource.materials.filter((material) => material.id !== materialId),
+				popups: resource.popups.filter((popup) => popup.materialId !== materialId)
+			});
 			setStatus("");
 		}
 		catch (error) {
@@ -426,9 +362,9 @@ export function ResourcePage() {
 	}
 	function openMaterialEditor(material: ResourceMaterial) {
 		setEditingMaterialId(material.id);
-		setEditingMaterialSource(material.localKey ? "file" : "url");
+		setEditingMaterialSource(material.isUploaded ? "file" : "url");
 		setEditingMaterialFileIsPdf(isPdfMaterial(material));
-		setEditingMaterialUrl(material.url || "");
+		setEditingMaterialUrl(material.isUploaded ? "" : material.url || "");
 	}
 	async function saveMaterial(event: FormEvent<HTMLFormElement>, materialId: string) {
 		event.preventDefault();
@@ -449,8 +385,8 @@ export function ResourcePage() {
 			setStatus("Ingresa la URL del documento.");
 			return;
 		}
-		if (editingMaterialSource === "file" && !(file instanceof File && file.size) && !original.localKey) {
-			setStatus("Selecciona el archivo local del documento.");
+		if (editingMaterialSource === "file" && !(file instanceof File && file.size) && !original.isUploaded) {
+			setStatus("Selecciona el archivo del documento.");
 			return;
 		}
 		const pdfPageValue = String(form.get("pdfPage") || "").trim();
@@ -468,37 +404,25 @@ export function ResourcePage() {
 			setStatus("La página específica solo se puede asignar a documentos PDF.");
 			return;
 		}
-		let newLocalKey = "";
 		try {
-			let nextMaterial: ResourceMaterial = {
-				...original,
+			const upload = file instanceof File && file.size ? file : undefined;
+			const format = editingMaterialSource === "url"
+				? "Enlace"
+				: upload ? validateDocumentFile(upload) : original.format;
+			setStatus(upload ? "Subiendo documento a R2..." : "Guardando cambios del documento...");
+			const updated = await updateResourceDocument(materialId, {
 				title,
 				description,
-				url: editingMaterialSource === "url" ? url : ""
-			};
-			if (isPdf && pdfPage !== undefined) nextMaterial.pdfPage = pdfPage;
-			else delete nextMaterial.pdfPage;
-			if (editingMaterialSource === "url") {
-				delete nextMaterial.localKey;
-				nextMaterial.format = "Enlace";
-			} else if (file instanceof File && file.size) {
-				newLocalKey = `${assignmentId}/${resourceId}/${materialId}/${crypto.randomUUID()}`;
-				setStatus("Guardando documento en este navegador...");
-				const { saveLocalMaterial } = await import("../services/materialFiles");
-				const saved = await saveLocalMaterial(newLocalKey, file);
-				nextMaterial = { ...nextMaterial, localKey: newLocalKey, format: saved.format };
-			}
-			const materials = resource.materials.map((material) => material.id === materialId ? nextMaterial : material);
-			try {
-				await updateResource(assignmentId, resourceId, { materials });
-			} catch (error) {
-				if (newLocalKey) {
-					const { deleteLocalMaterial } = await import("../services/materialFiles");
-					await deleteLocalMaterial(newLocalKey).catch((cleanupError: unknown) => console.warn("No se pudo limpiar el nuevo archivo local.", cleanupError));
-				}
-				throw error;
-			}
-			setResource({ ...resource, materials });
+				format,
+				url: editingMaterialSource === "url" ? url : "",
+				file: upload,
+				clearFile: editingMaterialSource === "url" && original.isUploaded
+			});
+			const nextMaterial = { ...updated, ...(isPdf && pdfPage !== undefined ? { pdfPage } : {}) };
+			setResource({
+				...resource,
+				materials: resource.materials.map((material) => material.id === materialId ? nextMaterial : material)
+			});
 			setRecentlyCreated({ type: "material", id: materialId });
 			setStatus("");
 			setEditingMaterialId("");
@@ -811,7 +735,7 @@ export function ResourcePage() {
 	const materialBeingEdited = editingMaterialId ? resource?.materials.find((material) => material.id === editingMaterialId) : undefined;
 	const materialEditorOpen = canManageContent && editMode && (materialFormOpen || Boolean(materialBeingEdited));
 	const currentVideoSrc = editMode
-		? videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || (resource?.videoLocalKey ? videoUrl : "")
+		? videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || (resource?.videoIsFile ? videoUrl : "")
 		: videoUrl || resource?.videoUrl || "";
 	const shareTimeValue = new URLSearchParams(location.search).get("t");
 	const sharedVideoTime = shareTimeValue !== null && Number.isFinite(Number(shareTimeValue)) && Number(shareTimeValue) >= 0 ? Number(shareTimeValue) : undefined;
@@ -884,7 +808,7 @@ export function ResourcePage() {
 			{canManageContent && editMode ? <section className="resource-editor">
 				<div className="video-source-controls">
 					<label>Fuente del video<select form="resource-edit-form" value={videoSource} onChange={(event) => { setVideoSource(event.target.value === "url" ? "url" : "file"); setSelectedVideoFile(null); setVideoThumbnailPreview(""); setThumbnailStatus(""); setVideoDuration(0); setActiveVideoEditor(null); }}><option value="file">Archivo de video</option><option value="url">URL de video</option></select></label>
-					{videoSource === "file" ? <label>Seleccionar video<input form="resource-edit-form" name="video" type="file" accept="video/*" onChange={(event) => void handleVideoFileChange(event.target.files?.[0] || null)} required={!resource.videoLocalKey} /></label>
+					{videoSource === "file" ? <label>Seleccionar video<input form="resource-edit-form" name="video" type="file" accept="video/*" onChange={(event) => void handleVideoFileChange(event.target.files?.[0] || null)} required={!resource.videoIsFile} /></label>
 						: <label>URL del video<input form="resource-edit-form" name="videoUrl" type="url" value={videoUrlInput} onChange={(event) => { setVideoDuration(0); setVideoUrlInput(event.target.value); }} placeholder="https://..." required /></label>}
 					{thumbnailStatus && <p className="status" role="status">{thumbnailStatus}</p>}
 				</div>
@@ -956,7 +880,7 @@ export function ResourcePage() {
 				</div>)}
 				{canManageContent && editMode && materialBeingEdited && <form className="material-edit-form" onSubmit={(event) => void saveMaterial(event, materialBeingEdited.id)}>
 					<label>Nombre del material<input name="title" defaultValue={materialBeingEdited.title} required /></label>
-					<label>Fuente del documento<select value={editingMaterialSource} onChange={(event) => { const source = event.target.value === "url" ? "url" : "file"; setEditingMaterialSource(source); setEditingMaterialFileIsPdf(source === "file" && isPdfMaterial(materialBeingEdited)); }}><option value="file">Archivo local</option><option value="url">URL</option></select></label>
+					<label>Fuente del documento<select value={editingMaterialSource} onChange={(event) => { const source = event.target.value === "url" ? "url" : "file"; setEditingMaterialSource(source); setEditingMaterialFileIsPdf(source === "file" && isPdfMaterial(materialBeingEdited)); }}><option value="file">Archivo</option><option value="url">URL</option></select></label>
 					{editingMaterialSource === "file" ? <label>Reemplazar archivo (opcional)<input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" onChange={(event) => { const selectedFile = event.target.files?.[0]; setEditingMaterialFileIsPdf(selectedFile ? selectedFile.name.toLocaleLowerCase().endsWith(".pdf") : isPdfMaterial(materialBeingEdited)); }} /></label> : <label>URL del documento<input name="url" type="url" placeholder="https://..." value={editingMaterialUrl} onChange={(event) => setEditingMaterialUrl(event.target.value)} required /></label>}
 					{(editingMaterialSource === "file" ? editingMaterialFileIsPdf : isPdfMaterial({ ...materialBeingEdited, url: editingMaterialUrl })) && <label>Página inicial del PDF (opcional)<input name="pdfPage" type="number" min="1" step="1" defaultValue={isPdfMaterial(materialBeingEdited) ? materialBeingEdited.pdfPage || "" : ""} placeholder="Por ejemplo, 4" /></label>}
 					<label>Descripción<input name="description" defaultValue={materialBeingEdited.description || ""} placeholder="Opcional" /></label>
@@ -965,7 +889,7 @@ export function ResourcePage() {
 				{canManageContent && editMode && !materialFormOpen && !materialBeingEdited && <button className="button button-quiet material-add-button" type="button" onClick={() => setMaterialFormOpen(true)}><span aria-hidden="true">+</span> Adjuntar documento</button>}
 				{canManageContent && editMode && materialFormOpen && <form className="material-upload-form" onSubmit={addMaterial}>
 					<label>Nombre del material<input name="title" placeholder="Requerido" required /></label>
-					<label>Fuente del documento<select value={materialSource} onChange={(event) => { setMaterialSource(event.target.value === "url" ? "url" : "file"); setMaterialFileIsPdf(false); }}><option value="file">Archivo local</option><option value="url">URL</option></select></label>
+					<label>Fuente del documento<select value={materialSource} onChange={(event) => { setMaterialSource(event.target.value === "url" ? "url" : "file"); setMaterialFileIsPdf(false); }}><option value="file">Archivo</option><option value="url">URL</option></select></label>
 					{materialSource === "file" ? <label>Seleccionar archivo<input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" onChange={(event) => setMaterialFileIsPdf(Boolean(event.target.files?.[0]?.name.toLocaleLowerCase().endsWith(".pdf")))} required /></label> : <label>URL del documento<input name="url" type="url" placeholder="https://..." value={materialUrlInput} onChange={(event) => setMaterialUrlInput(event.target.value)} required /></label>}
 					{(materialSource === "file" ? materialFileIsPdf : isPdfMaterial({ id: "", title: "", format: "Enlace", url: materialUrlInput })) && <label>Página inicial del PDF (opcional)<input name="pdfPage" type="number" min="1" step="1" placeholder="Por ejemplo, 4" /></label>}
 					<label>Descripción<input name="description" placeholder="Opcional" /></label>

@@ -26,6 +26,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     recurso = serializers.PrimaryKeyRelatedField(
         queryset=Recurso.objects.all(),
     )
+    clear_archivo = serializers.BooleanField(write_only=True, required=False)
 
     class Meta:
         model = Documento
@@ -36,19 +37,38 @@ class DocumentoSerializer(serializers.ModelSerializer):
             "format",
             "description",
             "archivo",
+            "clear_archivo",
             "url",
             "created_at",
         )
         read_only_fields = ("id", "created_at")
 
     def validate(self, attrs):
-        archivo = attrs.get("archivo", getattr(self.instance, "archivo", None))
+        archivo = (
+            None
+            if attrs.get("clear_archivo")
+            else attrs.get("archivo", getattr(self.instance, "archivo", None))
+        )
         url = attrs.get("url", getattr(self.instance, "url", ""))
         if archivo and url:
             raise serializers.ValidationError(
                 {"url": "Usa un archivo adjunto o un enlace externo, no ambos."}
             )
+        uploaded_file = attrs.get("archivo")
+        if uploaded_file and uploaded_file.size > 25 * 1024 * 1024:
+            raise serializers.ValidationError(
+                {"archivo": "El documento supera el límite de 25 MB."}
+            )
         return attrs
+
+    def update(self, instance, validated_data):
+        if validated_data.pop("clear_archivo", False):
+            instance.archivo = ""
+        return super().update(instance, validated_data)
+
+    def create(self, validated_data):
+        validated_data.pop("clear_archivo", None)
+        return super().create(validated_data)
 
 
 def popup_intervals_overlap(first, second):
@@ -335,6 +355,7 @@ class RecursoSerializer(serializers.ModelSerializer):
     unidad = serializers.PrimaryKeyRelatedField(
         queryset=Unidad.objects.all(),
     )
+    clear_video_file = serializers.BooleanField(write_only=True, required=False)
     creador_email = serializers.EmailField(source="creador.email", read_only=True)
     materials = DocumentoSerializer(many=True, read_only=True)
     comments = ComentarioSerializer(many=True, read_only=True)
@@ -347,6 +368,7 @@ class RecursoSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "video_file",
+            "clear_video_file",
             "video_url",
             "trim_start",
             "trim_end",
@@ -393,9 +415,10 @@ class RecursoSerializer(serializers.ModelSerializer):
                 {"trim_end": "El final del video debe ser posterior al inicio."}
             )
 
-        video_file = attrs.get(
-            "video_file",
-            getattr(self.instance, "video_file", None),
+        video_file = (
+            None
+            if attrs.get("clear_video_file")
+            else attrs.get("video_file", getattr(self.instance, "video_file", None))
         )
         video_url = attrs.get(
             "video_url",
@@ -405,4 +428,18 @@ class RecursoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"video_url": "Usa un archivo de video o una URL externa, no ambos."}
             )
+        uploaded_file = attrs.get("video_file")
+        if uploaded_file and uploaded_file.size > 300 * 1024 * 1024:
+            raise serializers.ValidationError(
+                {"video_file": "El video convertido supera el límite de 300 MB."}
+            )
         return attrs
+
+    def update(self, instance, validated_data):
+        if validated_data.pop("clear_video_file", False):
+            instance.video_file = ""
+        return super().update(instance, validated_data)
+
+    def create(self, validated_data):
+        validated_data.pop("clear_video_file", None)
+        return super().create(validated_data)

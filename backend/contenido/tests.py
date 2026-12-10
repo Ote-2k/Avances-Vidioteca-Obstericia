@@ -1,9 +1,11 @@
 import os
+from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 
 from django.core.management import call_command, CommandError
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -330,6 +332,33 @@ class AsignaturaApiTests(TestCase):
             [assignment_id],
         )
         self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+
+    def test_admin_can_upload_assignment_cover(self):
+        admin = User.objects.create_user(
+            email="admin@example.com",
+            password="Clave-segura-123",
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(admin)
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "title": "Asignatura con portada",
+                        "assigned_professors": [self.teacher.pk],
+                        "cover_file": SimpleUploadedFile(
+                            "portada.jpg",
+                            b"imagen de prueba",
+                            content_type="image/jpeg",
+                        ),
+                    },
+                    format="multipart",
+                )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIn("portadas/", response.data["cover_file"])
 
     def test_professor_cannot_delete_own_assignment(self):
         self.client.force_authenticate(self.teacher)

@@ -148,11 +148,6 @@ export function CoursePage() {
 		if (!assignmentId || !window.confirm(`¿Eliminar “${title}”?`)) return;
 		try {
 			await deleteResource(assignmentId, resourceId);
-			const localKey = course?.resources.find((resource) => resource.id === resourceId)?.videoLocalKey;
-			if (localKey) {
-				const { deleteLocalVideo } = await import("../services/videoFiles");
-				await deleteLocalVideo(localKey).catch((error: unknown) => console.warn("El recurso se eliminó, pero no se pudo borrar su video local.", error));
-			}
 			await load();
 		}
 		catch (error) { console.error(error); setStatus("No se pudo eliminar el recurso."); }
@@ -165,7 +160,7 @@ export function CoursePage() {
 			return updated;
 		});
 	}
-	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && canUseQuickNavigation ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} bannerLocalKey={course?.coverLocalKey} backHref={profile?.role === "admin" ? "/admin" : isTeacher ? "/profesor" : "/alumno"} backLabel={profile?.role === "admin" ? "← Administración" : isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
+	return <WorkspaceLayout title={course?.title || "Asignatura"} titleActions={course && canUseQuickNavigation ? <FavoriteButton item={assignmentNavigationItem(course.id, course.title)} /> : undefined} bannerUrl={course?.coverUrl} backHref={profile?.role === "admin" ? "/admin" : isTeacher ? "/profesor" : "/alumno"} backLabel={profile?.role === "admin" ? "← Administración" : isTeacher ? "← Mis asignaturas" : "← Asignaturas"}>
 		{status && <p className="status" role="status">{status}</p>}
 		{course && <>
 			{course.description && <p className="course-description">{course.description}</p>}

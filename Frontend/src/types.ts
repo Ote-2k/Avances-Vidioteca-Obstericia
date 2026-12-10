@@ -19,7 +19,6 @@ export interface CourseSummary {
 	title: string;
 	description?: string;
 	coverUrl?: string;
-	coverLocalKey?: string;
 	ownerUid?: string;
 	professorUids?: string[];
 	published?: boolean;
@@ -42,7 +41,7 @@ export interface ResourceSummary {
 	isHidden: boolean;
 	isDraft: boolean;
 	videoUrl?: string;
-	videoLocalKey?: string;
+	videoIsFile?: boolean;
 	trimStart?: number;
 	trimEnd?: number | null;
 	materials: ResourceMaterial[];
@@ -55,7 +54,7 @@ export interface ResourceMaterial {
 	format: string;
 	description?: string;
 	url?: string;
-	localKey?: string;
+	isUploaded?: boolean;
 	pdfPage?: number;
 }
 

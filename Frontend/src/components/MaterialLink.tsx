@@ -1,16 +1,14 @@
-import { useEffect, useState } from "react";
 import type { ResourceMaterial } from "../types";
 import { parseVideoTimestamp } from "../services/videoTimestamps";
 
 /**
- * Enlace de material de apoyo que soporta archivos locales y URLs externas.
+ * Enlace de material de apoyo almacenado en el servidor o en una URL externa.
  */
 export function MaterialLink({ material }: { material: ResourceMaterial }) {
-	const { href, missing } = useMaterialHref(material);
-	const opensPdf = isPdfMaterial(material);
-	return <a className="material-link" href={withPdfPage(href, material)} target={opensPdf || !material.localKey ? "_blank" : undefined} rel="noreferrer" download={material.localKey && !opensPdf ? material.title : undefined}>
+	const href = material.url || "";
+	return <a className="material-link" href={withPdfPage(href, material) || undefined} target="_blank" rel="noreferrer" aria-disabled={!href}>
 		<strong><MaterialDocumentIcon />{material.title}</strong>
-		<span>{missing ? "Archivo no disponible en este navegador" : `${material.format}${material.description ? ` · ${material.description}` : ""}`}</span>
+		<span>{!href ? "Archivo no disponible" : `${material.format}${material.description ? ` · ${material.description}` : ""}`}</span>
 	</a>;
 }
 
@@ -18,35 +16,9 @@ export function MaterialDocumentIcon() {
 	return <svg className="material-document-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.75h8l4.25 4.5v14H6z" /><path d="M14 2.75v5h4.25M9 13h6M9 16.5h6" /></svg>;
 }
 
-function useMaterialHref(material: ResourceMaterial) {
-	const [href, setHref] = useState(material.url || "");
-	const [missing, setMissing] = useState(false);
-	useEffect(() => {
-		let active = true;
-		let objectUrl = "";
-		setHref(material.url || "");
-		setMissing(false);
-		if (!material.localKey) return undefined;
-		void import("../services/materialFiles").then(({ getLocalMaterialUrl }) => getLocalMaterialUrl(material.localKey!)).then((url) => {
-			objectUrl = url;
-			if (active) setHref(url);
-			else URL.revokeObjectURL(url);
-		}).catch((error: unknown) => {
-			console.warn("No se pudo abrir el documento local:", error);
-			if (active) setMissing(true);
-		});
-		return () => {
-			active = false;
-			if (objectUrl) URL.revokeObjectURL(objectUrl);
-		};
-	}, [material.localKey, material.url]);
-	return { href, missing };
-}
-
 function DescriptionMaterialLink({ material }: { material: ResourceMaterial }) {
-	const { href, missing } = useMaterialHref(material);
-	const opensPdf = isPdfMaterial(material);
-	return <a className="description-inline-link" href={withPdfPage(href, material) || undefined} target={opensPdf || !material.localKey ? "_blank" : undefined} rel="noreferrer" download={material.localKey && !opensPdf ? material.title : undefined} aria-disabled={!href}>{missing ? `${material.title} (no disponible)` : material.title}</a>;
+	const href = material.url || "";
+	return <a className="description-inline-link" href={withPdfPage(href, material) || undefined} target="_blank" rel="noreferrer" aria-disabled={!href}>{!href ? `${material.title} (no disponible)` : material.title}</a>;
 }
 
 export function isPdfMaterial(material: ResourceMaterial) {

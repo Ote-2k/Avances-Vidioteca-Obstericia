@@ -119,10 +119,16 @@ Start: python manage.py migrate --noinput && gunicorn config.wsgi:application --
 ```
 
 WhiteNoise sirve los archivos estáticos de Django; los videos y documentos
-cargados se guardan en R2, porque el disco local de Render no es persistente.
-Configura también CORS en el bucket de R2 para permitir solicitudes del origen
-de Vercel. Antes de la demostración, comprueba login, cookies y acceso a los
-archivos desde el navegador publicado.
+cargados, junto con las portadas de asignaturas, se guardan en R2, porque el
+disco local de Render no es persistente. El navegador sube los archivos a la API
+de Django; no se usa IndexedDB ni se conecta directamente al bucket.
+
+Como el bucket es privado, Django entrega URLs firmadas para leer los archivos.
+Configura CORS en R2 para permitir `GET` y `HEAD` desde el dominio exacto de
+Vercel, permitir el encabezado `Range` y exponer `Accept-Ranges`,
+`Content-Length`, `Content-Range`, `Content-Type` y `ETag`. Antes de la
+demostración, comprueba login, cookies, reproducción de videos y descarga de
+documentos desde el navegador publicado.
 
 ## Prueba de carga controlada
 
@@ -247,15 +253,15 @@ unidad a otra asignatura modificando la solicitud.
 
 La app `recursos` relaciona cada recurso con una unidad y con el usuario que lo
 creó. Conserva los campos de visibilidad, borrador y tramo de reproducción del
-frontend. El video puede ser un archivo local o una URL externa. El archivo
-local se guarda bajo `media/videos/`; la base de datos conserva su ruta.
+frontend. El video puede ser un archivo subido o una URL externa. Los videos y
+documentos subidos se guardan en el almacenamiento configurado: R2 en
+producción y `media/` durante el desarrollo local; la base de datos conserva la
+ruta del objeto.
 
-Cada recurso puede tener documentos/materiales adjuntos como archivos locales
+Cada recurso puede tener documentos/materiales adjuntos como archivos subidos
 o enlaces externos, y comentarios con respuestas. En desarrollo, Django guarda
-los archivos bajo `media/`; el proyecto sirve esas rutas localmente con `DEBUG=True`, solo para
-desarrollo. Esa carpeta no se incluye en Git. Antes de producción se debe
-configurar almacenamiento persistente y acceso a los archivos apropiado para el
-despliegue.
+los archivos bajo `media/`; esa carpeta no se incluye en Git. En producción, el
+almacenamiento predeterminado es Cloudflare R2.
 
 La API registra estos endpoints en el API Root:
 
@@ -283,6 +289,6 @@ La API registra estos endpoints en el API Root:
   recursos accesibles. Cada usuario puede editar o eliminar sus comentarios;
   el profesor propietario y `admin` también pueden moderarlos.
 
-Los archivos de video y documentos se envían como `multipart/form-data`. Un
-recurso o documento admite un archivo local o una URL externa, pero no ambos a
+Los archivos de video, documentos y portadas se envían como `multipart/form-data`.
+Un recurso o documento admite un archivo subido o una URL externa, pero no ambos a
 la vez. Las respuestas a comentarios deben pertenecer al mismo recurso.

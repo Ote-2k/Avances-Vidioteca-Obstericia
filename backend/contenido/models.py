@@ -10,6 +10,11 @@ class Asignatura(models.Model):
     title = models.CharField("título", max_length=200)
     description = models.TextField("descripción", blank=True)
     cover_url = models.URLField("URL de portada", blank=True)
+    cover_file = models.FileField(
+        "archivo de portada",
+        upload_to="portadas/%Y/%m/",
+        blank=True,
+    )
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
