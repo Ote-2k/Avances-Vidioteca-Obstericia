@@ -10,7 +10,10 @@ class ApiStatusPageTests(TestCase):
         self.assertContains(response, "Videoteca UCEN API")
         self.assertContains(response, 'href="/api/"')
         self.assertContains(response, 'href="/admin/"')
-        self.assertContains(response, "no verifica la conexión a la base de datos")
+        self.assertContains(response, "Comandos frecuentes")
+        self.assertContains(response, "python manage.py test")
+        self.assertContains(response, "npm.cmd test")
+        self.assertNotContains(response, "no verifica la conexión a la base de datos")
 
     def test_root_does_not_accept_post_requests(self):
         response = self.client.post("/")

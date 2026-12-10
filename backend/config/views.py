@@ -21,7 +21,18 @@ def api_status(request):
       <a href="/api/">Explorar la API</a>
       <a href="/admin/">Administración</a>
     </nav>
-    <p>Esta página confirma que el servicio web responde; no verifica la conexión a la base de datos.</p>
+    <section aria-labelledby="commands-title">
+      <h2 id="commands-title">Comandos frecuentes</h2>
+      <p>Backend (ejecutar desde la carpeta <code>backend</code>):</p>
+      <pre><code>python manage.py help
+python manage.py check
+python manage.py migrate
+python manage.py test</code></pre>
+      <p>Frontend (ejecutar desde la carpeta <code>Frontend</code>):</p>
+      <pre><code>npm.cmd run
+npm.cmd test
+npm.cmd run build</code></pre>
+    </section>
   </main>
 </body>
 </html>""",
