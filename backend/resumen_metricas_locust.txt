@@ -1,0 +1,26 @@
+RESUMEN DE PRUEBA DE CARGA - LOCUST
+Fecha: 10-12-2026
+
+Escenario configurado:
+- Duracion aproximada: 150 segundos.
+- Maximo reportado: 10 usuarios virtuales.
+- Endpoints previstos: asignaturas, recursos, favoritos, historial y perfil.
+
+Resultados observados:
+- GET /api/usuarios/csrf/: 52 solicitudes, 0 fallos.
+  Promedio: 12.04 ms; p95: 21 ms; maximo: 37.76 ms.
+- POST /api/usuarios/login/: 52 solicitudes, 52 fallos HTTP 401.
+  Promedio: 755.58 ms; p95: 1100 ms; maximo: 1130.81 ms.
+- Total: 104 solicitudes, 52 fallos (50%); promedio agregado: 383.81 ms;
+  p95 agregado: 970 ms; maximo: 1130.81 ms; aproximadamente 1.09 solicitudes/s.
+
+Interpretacion:
+La prueba no llego a medir los endpoints de lectura previstos: todos los
+intentos de inicio de sesion fueron rechazados. Por eso, las latencias agregadas
+no representan el rendimiento de asignaturas, recursos, favoritos, historial
+ni perfil, y esta ejecucion no debe presentarse como una prueba de carga exitosa.
+
+Accion recomendada:
+Verificar que LOAD_TEST_EMAIL y LOAD_TEST_PASSWORD correspondan a una cuenta
+activa con rol alumno y volver a ejecutar Locust. Registrar entonces los
+resultados de los endpoints de lectura y confirmar que no haya fallos de login.

@@ -13,6 +13,9 @@ class ApiStatusPageTests(TestCase):
         self.assertContains(response, "Comandos frecuentes")
         self.assertContains(response, "python manage.py test")
         self.assertContains(response, "npm.cmd test")
+        self.assertContains(response, "Prueba de carga con Locust")
+        self.assertContains(response, '$env:LOAD_TEST_PASSWORD = "password"')
+        self.assertContains(response, "python -m locust -f loadtests")
         self.assertNotContains(response, "no verifica la conexión a la base de datos")
 
     def test_root_does_not_accept_post_requests(self):

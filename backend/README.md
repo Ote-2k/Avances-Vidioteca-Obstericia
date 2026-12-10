@@ -72,9 +72,11 @@ solicitudes del frontend deben incluir credenciales para mantener la sesión
 Django. No uses `*` como origen permitido; configura la URL pública exacta en
 el entorno del despliegue.
 
-En Vercel configura `VITE_API_URL` con solo el origen de Render, por ejemplo
-`https://avances-vidioteca-obstericia.onrender.com`, sin `/api`. El cliente
-frontend agrega rutas como `/api/usuarios/login/`.
+En Vercel, `Frontend/vercel.json` reenvía `/api/*` al servicio de Render y el
+cliente usa rutas del mismo origen para que el navegador envíe las cookies de
+sesión y CSRF incluso si bloquea cookies de terceros. No configures
+`VITE_API_URL` en el entorno de producción de Vercel; en desarrollo local sí
+puedes usarla para apuntar al backend.
 
 ## Preparación para producción en Render
 

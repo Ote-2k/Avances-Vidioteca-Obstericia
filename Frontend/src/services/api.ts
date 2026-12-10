@@ -1,9 +1,11 @@
-/** URL base compartida; permite reemplazar el backend mediante VITE_API_URL. */
+/** URL base compartida; en Vercel la API se sirve desde el mismo origen. */
 const DEFAULT_API_URL = "https://avances-vidioteca-obstericia.onrender.com";
 
 /** Origen del backend sin barras finales para construir rutas coherentes. */
 export const API_BASE_URL = (
-	import.meta.env.VITE_API_URL?.trim() || DEFAULT_API_URL
+	import.meta.env.PROD
+		? ""
+		: import.meta.env.VITE_API_URL?.trim() || DEFAULT_API_URL
 ).replace(/\/+$/, "");
 
 /** Error HTTP tipado que conserva código y cuerpo de la respuesta del servidor. */

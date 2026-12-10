@@ -2,6 +2,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-	/** Origen del backend; si falta, api.ts utiliza la URL de Render por defecto. */
+	/** Origen opcional del backend durante desarrollo local. */
 	readonly VITE_API_URL?: string;
 }

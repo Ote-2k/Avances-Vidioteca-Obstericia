@@ -16,9 +16,11 @@ API Django REST.
   configuran sus variables de entorno.
 
 El frontend consume rutas como `/api/usuarios/login/`, `/api/asignaturas/` y
-`/api/recursos/`. `VITE_API_URL` debe contener solo el origen del backend, sin
-`/api`; por defecto apunta al servicio de Render configurado en
-`Frontend/src/services/api.ts`.
+`/api/recursos/`. En Vercel, estas rutas se reenvían al backend manteniendo el
+mismo origen del frontend, para que las cookies de sesión y CSRF no dependan de
+cookies de terceros. No configures `VITE_API_URL` en Vercel. En desarrollo
+local, puedes configurarla con el origen del backend (sin `/api`), como se
+muestra a continuación.
 
 Los archivos de Firebase que permanecen en el repositorio son legado del
 prototipo anterior. El flujo activo de autenticación y datos usa la API Django.
