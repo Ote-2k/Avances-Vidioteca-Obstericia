@@ -694,6 +694,46 @@ class RecursoApiTests(TestCase):
         popup.refresh_from_db()
         self.assertEqual(popup.title, "Actualizado")
 
+    def test_popup_crud_persists_and_returns_server_ids(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+        payload = {
+            "recurso": self.resource.pk,
+            "title": "Aviso persistente",
+            "message": "Contenido guardado",
+            "timestamp": 10,
+            "pause_video": False,
+            "dismiss_after": 5,
+            "x": 40,
+            "y": 60,
+            "material": None,
+        }
+
+        create_response = self.client.post(popup_url, payload, format="json")
+
+        self.assertEqual(create_response.status_code, 201)
+        popup_id = create_response.data["id"]
+        self.assertTrue(Popup.objects.filter(pk=popup_id, recurso=self.resource).exists())
+        self.assertEqual(create_response.data["recurso"], self.resource.pk)
+
+        list_response = self.client.get(popup_url, {"recurso": self.resource.pk})
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual([item["id"] for item in list_response.data], [popup_id])
+
+        update_response = self.client.patch(
+            reverse("popup-detail", args=(popup_id,)),
+            {"title": "Aviso actualizado"},
+            format="json",
+        )
+        self.assertEqual(update_response.status_code, 200)
+        self.assertEqual(update_response.data["title"], "Aviso actualizado")
+
+        delete_response = self.client.delete(
+            reverse("popup-detail", args=(popup_id,)),
+        )
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(Popup.objects.filter(pk=popup_id).exists())
+
     def test_popup_material_must_belong_to_same_resource(self):
         other_unit = Unidad.objects.create(
             asignatura=self.assignment,

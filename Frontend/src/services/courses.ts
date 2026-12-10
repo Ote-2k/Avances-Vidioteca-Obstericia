@@ -8,6 +8,7 @@ import type {
 	CourseSummary,
 	CourseUnit,
 	ResourceMaterial,
+	ResourcePopup,
 	ResourceSummary,
 	UserRole
 } from "../types";
@@ -44,6 +45,19 @@ interface BackendDocumento {
 	description?: string;
 	archivo?: string | null;
 	url?: string;
+}
+
+interface BackendPopup {
+	id: number;
+	recurso: number;
+	title: string;
+	message: string;
+	timestamp: number;
+	pause_video: boolean;
+	dismiss_after: number | null;
+	x: number;
+	y: number;
+	material: number | null;
 }
 
 export interface ResourceDocumentChanges {
@@ -103,6 +117,20 @@ function mapMaterial(doc: BackendDocumento): ResourceMaterial {
 		description: doc.description || "",
 		url: doc.archivo || doc.url || undefined,
 		isUploaded: Boolean(doc.archivo)
+	};
+}
+
+function mapPopup(item: BackendPopup): ResourcePopup {
+	return {
+		id: String(item.id),
+		title: item.title,
+		message: item.message,
+		timestamp: item.timestamp,
+		pauseVideo: item.pause_video,
+		dismissAfter: item.dismiss_after,
+		x: item.x,
+		y: item.y,
+		...(item.material === null ? {} : { materialId: String(item.material) })
 	};
 }
 
@@ -307,14 +335,58 @@ export async function createResource(assignmentId: string, unit: CourseUnit, tit
 }
 
 export async function getResource(_assignmentId: string, resourceId: string, role: UserRole): Promise<ResourceSummary | null> {
-	try {
-		const item = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`);
-		const resource = mapResource(item, new Map());
-		if (role === "alumno" && (resource.isHidden || resource.isDraft)) return null;
-		return resource;
-	} catch {
-		return null;
-	}
+	const [item, popupsRaw] = await Promise.all([
+		apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`),
+		apiRequest<BackendPopup[] | { results?: BackendPopup[] }>(`/api/popups/?recurso=${resourceId}`)
+	]);
+	const resource = mapResource(item, new Map());
+	if (role === "alumno" && (resource.isHidden || resource.isDraft)) return null;
+	return { ...resource, popups: unwrapList(popupsRaw).map(mapPopup) };
+}
+
+export async function createResourcePopup(
+	resourceId: string,
+	popup: Omit<ResourcePopup, "id">
+): Promise<ResourcePopup> {
+	const created = await apiRequest<BackendPopup>("/api/popups/", {
+		method: "POST",
+		body: JSON.stringify({
+			recurso: Number(resourceId),
+			title: popup.title,
+			message: popup.message,
+			timestamp: popup.timestamp,
+			pause_video: popup.pauseVideo,
+			dismiss_after: popup.dismissAfter,
+			x: popup.x,
+			y: popup.y,
+			material: popup.materialId ? Number(popup.materialId) : null
+		})
+	});
+	return mapPopup(created);
+}
+
+export async function updateResourcePopup(
+	popupId: string,
+	popup: Omit<ResourcePopup, "id">
+): Promise<ResourcePopup> {
+	const updated = await apiRequest<BackendPopup>(`/api/popups/${popupId}/`, {
+		method: "PATCH",
+		body: JSON.stringify({
+			title: popup.title,
+			message: popup.message,
+			timestamp: popup.timestamp,
+			pause_video: popup.pauseVideo,
+			dismiss_after: popup.dismissAfter,
+			x: popup.x,
+			y: popup.y,
+			material: popup.materialId ? Number(popup.materialId) : null
+		})
+	});
+	return mapPopup(updated);
+}
+
+export async function deleteResourcePopup(popupId: string): Promise<void> {
+	await apiRequest(`/api/popups/${popupId}/`, { method: "DELETE" });
 }
 
 export async function updateResource(

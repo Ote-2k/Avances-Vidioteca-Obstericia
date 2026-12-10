@@ -6,7 +6,7 @@ import { MaterialDocumentIcon, MaterialLink, ResourceDescription, isPdfMaterial 
 import { FavoriteButton, useStudentNavigation } from "../components/StudentNavigation";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
-import { addResourceComment, createResourceDocument, deleteResource, deleteResourceDocument, getAssignmentTitle, getResource, getResourceComments, updateResource, updateResourceDocument } from "../services/courses";
+import { addResourceComment, createResourceDocument, createResourcePopup, deleteResource, deleteResourceDocument, deleteResourcePopup, getAssignmentTitle, getResource, getResourceComments, updateResource, updateResourceDocument, updateResourcePopup } from "../services/courses";
 import { validateDocumentFile } from "../services/fileValidation";
 import { resourceNavigationItem } from "../services/studentNavigation";
 import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
@@ -534,8 +534,8 @@ export function ResourcePage() {
 			});
 			return;
 		}
-		const popup: ResourcePopup = {
-			...(existingPopup ?? { id: crypto.randomUUID(), title: "", message: "", timestamp: 0, pauseVideo: false, dismissAfter: null, x: 72, y: 58 }),
+		const popup: Omit<ResourcePopup, "id"> = {
+			...(existingPopup ?? { title: "", message: "", timestamp: 0, pauseVideo: false, dismissAfter: null, x: 72, y: 58 }),
 			title,
 			message,
 			timestamp,
@@ -546,12 +546,14 @@ export function ResourcePage() {
 		};
 		if (materialId) popup.materialId = materialId;
 		else delete popup.materialId;
-		const popups = existingPopup
-			? resource.popups.map((item) => item.id === existingPopup.id ? popup : item)
-			: [...resource.popups, popup];
 		setPopupBusy(true);
 		try {
-			await updateResource(assignmentId, resourceId, { popups });
+			const savedPopup = existingPopup
+				? await updateResourcePopup(existingPopup.id, popup)
+				: await createResourcePopup(resourceId, popup);
+			const popups = existingPopup
+				? resource.popups.map((item) => item.id === existingPopup.id ? savedPopup : item)
+				: [...resource.popups, savedPopup];
 			setResource({ ...resource, popups });
 			formElement.reset();
 			setPopupType("passive");
@@ -559,7 +561,7 @@ export function ResourcePage() {
 			setEditingPopupId(null);
 			setPopupStatus(null);
 			setPopupPreviewDraft(null);
-			setRecentlyCreated({ type: "popup", id: popup.id });
+			setRecentlyCreated({ type: "popup", id: savedPopup.id });
 		} catch (error) {
 			console.error("No se pudo guardar el pop-up:", error);
 			setPopupStatus({ type: "error", message: error instanceof Error ? `No se pudo guardar el pop-up: ${error.message}` : "No se pudo guardar el pop-up." });
@@ -568,16 +570,19 @@ export function ResourcePage() {
 		}
 	}
 	async function removePopup(popupId: string) {
-		if (!resource || !assignmentId || !resourceId) return;
-		const popups = resource.popups.filter((popup) => popup.id !== popupId);
+		if (!resource || !assignmentId || !resourceId || popupBusy) return;
+		setPopupBusy(true);
 		try {
-			await updateResource(assignmentId, resourceId, { popups });
+			await deleteResourcePopup(popupId);
+			const popups = resource.popups.filter((popup) => popup.id !== popupId);
 			setResource({ ...resource, popups });
 			if (editingPopupId === popupId) closePopupForm();
 			setPopupStatus(null);
 		} catch (error) {
 			console.error("No se pudo eliminar el pop-up:", error);
 			setPopupStatus({ type: "error", message: error instanceof Error ? `No se pudo eliminar el pop-up: ${error.message}` : "No se pudo eliminar el pop-up." });
+		} finally {
+			setPopupBusy(false);
 		}
 	}
 	function dismissPopup(popupId: string) {
