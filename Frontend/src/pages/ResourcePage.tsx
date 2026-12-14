@@ -11,6 +11,7 @@ import { validateDocumentFile, validateVideoSourceFile } from "../services/fileV
 import { resourceNavigationItem } from "../services/studentNavigation";
 import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
+import { toEmbedUrl } from "../services/videoUrls";
 import { isTeacherRole, type CourseComment, type ResourceMaterial, type ResourcePopup, type ResourceSummary } from "../types";
 
 /** Reproductor y editor de recurso, con comentarios, materiales y pop-ups temporizados. */
@@ -29,6 +30,7 @@ export function ResourcePage() {
 	const [editMode, setEditMode] = useState(false);
 	const [saveBusy, setSaveBusy] = useState(false);
 	const [saveStage, setSaveStage] = useState<"idle" | "saving" | "compressing">("idle");
+	const [compressionProgress, setCompressionProgress] = useState<number | null>(null);
 	const [saveError, setSaveError] = useState("");
 	const [videoSource, setVideoSource] = useState<"file" | "url">("file");
 	const [titleInput, setTitleInput] = useState("");
@@ -205,11 +207,13 @@ export function ResourcePage() {
 			}
 			if (videoSource === "file" && videoFile) {
 				setSaveStage("compressing");
-				setStatus("Comprimiendo video a WebM...");
-				uploadedVideo = await transcodeVideo(videoFile, (progress) => setStatus(`Comprimiendo video a WebM: ${progress}%`));
+				setStatus("");
+				setCompressionProgress(0);
+				uploadedVideo = await transcodeVideo(videoFile, setCompressionProgress);
+				setCompressionProgress(null);
+				setSaveStage("saving");
 				setStatus("Generando miniatura del video...");
 				thumbnailUrl = await generateVideoThumbnail(uploadedVideo);
-				setSaveStage("saving");
 				setStatus("Subiendo video y guardando cambios en R2...");
 			} else {
 				setStatus("Guardando cambios...");
@@ -251,6 +255,7 @@ export function ResourcePage() {
 		} finally {
 			setSaveBusy(false);
 			setSaveStage("idle");
+			setCompressionProgress(null);
 		}
 	}
 	/** Genera una miniatura temporal y descarta resultados de selecciones anteriores. */
@@ -938,30 +943,10 @@ export function ResourcePage() {
 			{canManageContent && !editMode && resource.materials.length > 0 && !currentVideoIsEmbed && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span></article>)}</section>}
 			{!(canManageContent && editMode) && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
 			{canManageContent && editMode && saveError && <p className="resource-save-error" role="alert">{saveError}</p>}
-			{canManageContent && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? "Comprimiendo video..." : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
+			{canManageContent && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? `Comprimiendo video: ${compressionProgress ?? 0}%` : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
 			{canManageContent && editMode && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
 		</>}
 	</WorkspaceLayout>;
-}
-
-/** Convierte enlaces públicos de YouTube a URL de embed con posición inicial. */
-function toEmbedUrl(url: string, startTime?: number): string {
-	try {
-		const parsed = new URL(url);
-		if (parsed.hostname.includes("youtube.com")) {
-			const videoId = parsed.searchParams.get("v") || parsed.pathname.match(/^\/embed\/([^/]+)/)?.[1] || "";
-			if (!videoId) return url;
-			const embedUrl = new URL(`https://www.youtube.com/embed/${videoId}`);
-			if (startTime !== undefined) embedUrl.searchParams.set("start", String(Math.floor(startTime)));
-			return embedUrl.toString();
-		}
-		if (parsed.hostname === "youtu.be") {
-			const embedUrl = new URL(`https://www.youtube.com/embed/${parsed.pathname.slice(1)}`);
-			if (startTime !== undefined) embedUrl.searchParams.set("start", String(Math.floor(startTime)));
-			return embedUrl.toString();
-		}
-	} catch { return url; }
-	return url;
 }
 
 /** Detecta colisiones entre intervalos visibles de pop-ups del mismo recurso. */

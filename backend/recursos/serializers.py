@@ -22,6 +22,15 @@ from .file_validation import validate_document_upload, validate_video_upload
 from .permissions import can_access_assignment, can_access_resource, can_access_unit
 
 
+class NullableFloatField(serializers.FloatField):
+    """Acepta el centinela de null usado por formularios multipart."""
+
+    def to_internal_value(self, data):
+        if data == "null":
+            return None
+        return super().to_internal_value(data)
+
+
 class DocumentoSerializer(serializers.ModelSerializer):
     """Representa un documento cargado o un enlace asociado a un recurso."""
 
@@ -369,6 +378,7 @@ class RecursoSerializer(serializers.ModelSerializer):
     unidad = serializers.PrimaryKeyRelatedField(
         queryset=Unidad.objects.all(),
     )
+    trim_end = NullableFloatField(required=False, allow_null=True)
     clear_video_file = serializers.BooleanField(write_only=True, required=False)
     creador_email = serializers.EmailField(source="creador.email", read_only=True)
     materials = DocumentoSerializer(many=True, read_only=True)

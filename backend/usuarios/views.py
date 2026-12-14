@@ -15,6 +15,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from contenido.models import Asignatura
+
 from .models import User
 from .pagination import UserPagination
 from .permissions import CanViewProfessorDirectory, IsApplicationAdmin
@@ -169,18 +171,29 @@ class AdminUserManageView(APIView):
                 {"detail": "Correo y contraseña obligatorios."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not isinstance(role, str) or role not in User.Role.values:
+            return Response(
+                {"role": "Rol no válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if User.objects.filter(email=email).exists():
             return Response(
                 {"detail": "Ya existe un usuario con ese correo."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        parts = full_name.split(" ", 1)
+        if "first_name" in request.data or "last_name" in request.data:
+            first_name = (request.data.get("first_name") or "").strip()
+            last_name = (request.data.get("last_name") or "").strip()
+        else:
+            parts = full_name.split(" ", 1)
+            first_name = parts[0] if parts else ""
+            last_name = parts[1] if len(parts) > 1 else ""
         user = User.objects.create_user(
             email=email,
             password=password,
-            first_name=parts[0] if parts else "",
-            last_name=parts[1] if len(parts) > 1 else "",
+            first_name=first_name,
+            last_name=last_name,
             role=role,
         )
         return Response(UserListSerializer(user).data, status=status.HTTP_201_CREATED)
@@ -218,5 +231,21 @@ class AdminUserManageView(APIView):
         user = User.objects.filter(pk=user_id).first()
         if not user:
             return Response({"detail": "Usuario no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        assignment_titles = list(
+            Asignatura.objects.filter(assigned_professors=user)
+            .order_by("title")
+            .values_list("title", flat=True)
+        )
+        if assignment_titles:
+            assignments = ", ".join(assignment_titles)
+            return Response(
+                {
+                    "detail": (
+                        "No se puede eliminar este profesor porque está asignado "
+                        f"a las siguientes asignaturas: {assignments}."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

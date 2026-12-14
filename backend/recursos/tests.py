@@ -978,6 +978,7 @@ class RecursoApiTests(TestCase):
                             content_type="video/webm",
                         ),
                         "video_url": "",
+                        "trim_end": "null",
                     },
                     format="multipart",
                 )
@@ -992,6 +993,7 @@ class RecursoApiTests(TestCase):
 
         self.assertEqual(upload_response.status_code, 200)
         self.assertIn("videos/", upload_response.data["video_file"])
+        self.assertIsNone(upload_response.data["trim_end"])
         self.assertEqual(url_response.status_code, 200)
         self.assertFalse(url_response.data["video_file"])
         self.assertEqual(url_response.data["video_url"], "https://example.com/clase")

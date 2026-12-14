@@ -7,6 +7,8 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
 
+from contenido.models import Asignatura
+
 from .models import User
 from .permissions import (
     CanViewProfessorDirectory,
@@ -428,6 +430,44 @@ class UserListApiTests(TestCase):
         self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(User.objects.filter(email="nuevo@example.com").exists())
 
+    def test_admin_can_create_account_with_admin_role(self):
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.post(
+            reverse("usuarios:manage-users"),
+            {
+                "email": "nuevo.admin@example.com",
+                "first_name": "Nuevo",
+                "last_name": "Admin",
+                "password": "Clave-segura-123",
+                "role": User.Role.ADMIN,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["role"], User.Role.ADMIN)
+        self.assertEqual(response.data["first_name"], "Nuevo")
+        self.assertEqual(response.data["last_name"], "Admin")
+        self.assertTrue(User.objects.filter(email="nuevo.admin@example.com", role=User.Role.ADMIN).exists())
+
+    def test_admin_account_creation_rejects_invalid_role(self):
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.post(
+            reverse("usuarios:manage-users"),
+            {
+                "email": "rol.invalido@example.com",
+                "password": "Clave-segura-123",
+                "role": "superadmin",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["role"], "Rol no válido.")
+        self.assertFalse(User.objects.filter(email="rol.invalido@example.com").exists())
+
     def test_admin_can_update_user_email_name_and_password(self):
         self.client.force_authenticate(self.admin)
 
@@ -464,6 +504,45 @@ class UserListApiTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.first_name, "Ana actualizada")
         self.assertTrue(self.user.check_password("Clave-segura-123"))
+
+    def test_admin_cannot_delete_professor_assigned_to_assignments(self):
+        professor = User.objects.create_user(
+            email="profesora@example.com",
+            password="Clave-segura-123",
+            first_name="María",
+            role=User.Role.PROFESOR,
+        )
+        for title in ("Obstetricia", "Anatomía"):
+            assignment = Asignatura.objects.create(title=title, owner=self.admin)
+            assignment.assigned_professors.add(professor)
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.delete(
+            reverse("usuarios:manage-user-detail", args=(professor.pk,)),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.data["detail"],
+            "No se puede eliminar este profesor porque está asignado a las "
+            "siguientes asignaturas: Anatomía, Obstetricia.",
+        )
+        self.assertTrue(User.objects.filter(pk=professor.pk).exists())
+
+    def test_admin_can_delete_professor_without_assigned_assignments(self):
+        professor = User.objects.create_user(
+            email="profesor.sin.asignaturas@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR,
+        )
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.delete(
+            reverse("usuarios:manage-user-detail", args=(professor.pk,)),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(User.objects.filter(pk=professor.pk).exists())
 
     def test_admin_update_rejects_duplicate_email_and_weak_password(self):
         existing_user = User.objects.create_user(

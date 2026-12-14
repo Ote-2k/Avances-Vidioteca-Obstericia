@@ -5,7 +5,7 @@ import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
 import { createAssignment, deleteAssignment, listAssignments, updateAssignmentDetails } from "../services/courses";
-import type { CourseSummary } from "../types";
+import type { CourseSummary, UserRole } from "../types";
 
 interface BackendUserRecord {
 	id: number;
@@ -54,8 +54,10 @@ export function AdminPage() {
 	const [assignmentActionBusyId, setAssignmentActionBusyId] = useState("");
 	const [teacherEmail, setTeacherEmail] = useState("");
 	const [teacherName, setTeacherName] = useState("");
+	const [teacherLastName, setTeacherLastName] = useState("");
 	const [teacherPassword, setTeacherPassword] = useState("");
-	const [teacherRole, setTeacherRole] = useState<"profesor" | "profesor_area">("profesor");
+	const [teacherRole, setTeacherRole] = useState<Exclude<UserRole, "alumno">>("profesor");
+	const [userCreationOpen, setUserCreationOpen] = useState(false);
 	const [editingUserId, setEditingUserId] = useState("");
 	const [editingUserEmail, setEditingUserEmail] = useState("");
 	const [editingUserFirstName, setEditingUserFirstName] = useState("");
@@ -204,7 +206,7 @@ export function AdminPage() {
 		if (!title) return;
 		const professorUids = [...new Set(editingProfessorUids)];
 		if (!professorUids.length) {
-			setStatus("Selecciona al menos un profesor para la asignatura.");
+			window.alert("Selecciona al menos un profesor para la asignatura.");
 			return;
 		}
 		setAssignmentActionBusyId(assignment.id);
@@ -322,15 +324,16 @@ export function AdminPage() {
 		}
 	}
 
-	/** Crea una cuenta docente mediante el endpoint administrativo de usuarios. */
-	async function createTeacher(event: FormEvent<HTMLFormElement>) {
+	/** Crea una cuenta mediante el endpoint administrativo de usuarios. */
+	async function createUser(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		try {
 			await apiRequest("/api/usuarios/manage/", {
 				method: "POST",
 				body: JSON.stringify({
 					email: teacherEmail.trim(),
-					name: teacherName.trim(),
+					first_name: teacherName.trim(),
+					last_name: teacherLastName.trim(),
 					password: teacherPassword,
 					role: teacherRole
 				})
@@ -338,12 +341,19 @@ export function AdminPage() {
 			await loadUsers();
 			setTeacherEmail("");
 			setTeacherName("");
+			setTeacherLastName("");
 			setTeacherPassword("");
 			setTeacherRole("profesor");
-			setStatus(teacherRole === "profesor_area" ? "Cuenta de profesor de área creada." : "Cuenta de profesor creada.");
+			setUserCreationOpen(false);
+			const roleLabel = teacherRole === "profesor_area"
+				? "profesor de área"
+				: teacherRole === "admin"
+					? "administrador"
+					: "profesor";
+			setStatus(`Cuenta de ${roleLabel} creada.`);
 		} catch (error) {
 			console.error(error);
-			setStatus(error instanceof Error ? error.message : "No se pudo crear el profesor.");
+			setStatus(error instanceof Error ? error.message : "No se pudo crear el usuario.");
 		}
 	}
 
@@ -645,38 +655,59 @@ export function AdminPage() {
 							{usersError}
 						</p>
 					)}
-					<form className="teacher-form" onSubmit={createTeacher}>
-						<input
-							type="email"
-							placeholder="Correo docente"
-							value={teacherEmail}
-							onChange={(event) => setTeacherEmail(event.target.value)}
-							required
-						/>
-						<input
-							placeholder="Nombre"
-							value={teacherName}
-							onChange={(event) => setTeacherName(event.target.value)}
-							required
-						/>
-						<input
-							type="password"
-							minLength={6}
-							placeholder="Contraseña inicial"
-							value={teacherPassword}
-							onChange={(event) => setTeacherPassword(event.target.value)}
-							required
-						/>
-						<select
-							aria-label="Tipo de profesor"
-							value={teacherRole}
-							onChange={(event) => setTeacherRole(event.target.value === "profesor_area" ? "profesor_area" : "profesor")}
-						>
-							<option value="profesor">Profesor</option>
-							<option value="profesor_area">Profesor de área</option>
-						</select>
-						<button className="button button-primary">Crear cuenta docente</button>
-					</form>
+					{userCreationOpen ? (
+						<form className="teacher-form" onSubmit={createUser}>
+							<input
+								type="email"
+								placeholder="Correo electrónico"
+								value={teacherEmail}
+								onChange={(event) => setTeacherEmail(event.target.value)}
+								required
+							/>
+							<input
+								placeholder="Nombre"
+								value={teacherName}
+								onChange={(event) => setTeacherName(event.target.value)}
+								required
+							/>
+							<input
+								placeholder="Apellido"
+								value={teacherLastName}
+								onChange={(event) => setTeacherLastName(event.target.value)}
+								required
+							/>
+							<input
+								type="password"
+								minLength={6}
+								placeholder="Contraseña inicial"
+								value={teacherPassword}
+								onChange={(event) => setTeacherPassword(event.target.value)}
+								required
+							/>
+							<select
+								aria-label="Rol de usuario"
+								value={teacherRole}
+								onChange={(event) => {
+									const role = event.target.value;
+									if (role === "profesor" || role === "profesor_area" || role === "admin") {
+										setTeacherRole(role);
+									}
+								}}
+							>
+								<option value="profesor">Profesor</option>
+								<option value="profesor_area">Profesor de área</option>
+								<option value="admin">Administrador</option>
+							</select>
+							<button className="button button-primary">Crear usuario</button>
+							<button className="button button-quiet" type="button" onClick={() => setUserCreationOpen(false)}>
+								Cancelar
+							</button>
+						</form>
+					) : (
+						<button className="button button-primary" type="button" onClick={() => setUserCreationOpen(true)}>
+							+ Crear usuario
+						</button>
+					)}
 					<label className="search-label">
 						Buscar usuario
 						<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />

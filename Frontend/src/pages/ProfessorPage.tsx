@@ -212,7 +212,7 @@ export function ProfessorPage() {
 							</Link>
 							{isAreaProfessor && (
 								<button className="button button-quiet" type="button" onClick={() => startEditing(course)}>
-									Editar asignatura
+									Modificar
 								</button>
 							)}
 						</div>
