@@ -3,6 +3,7 @@
  * Conectado directamente con la API REST de Django en Render + TiDB.
  */
 import { apiRequest } from "./api";
+import { isTeacherRole } from "../types";
 import type {
 	CourseComment,
 	CourseSummary,
@@ -112,6 +113,17 @@ interface BackendUserItem {
 	role?: string;
 }
 
+interface BackendPage<T> {
+	results?: T[];
+	next?: string | null;
+}
+
+export interface AssignableProfessor {
+	uid: string;
+	email: string;
+	displayName: string;
+}
+
 /** Normaliza listas DRF paginadas y no paginadas para los servicios de dominio. */
 function unwrapList<T>(payload: T[] | { results?: T[] }): T[] {
 	if (Array.isArray(payload)) return payload;
@@ -210,10 +222,40 @@ export async function listAssignments(role: UserRole, uid: string, _email = ""):
 	if (role === "alumno") {
 		return list.filter((item) => item.published);
 	}
-	if (role === "profesor") {
+	if (isTeacherRole(role)) {
 		return list.filter((item) => item.ownerUid === uid || item.professorUids?.includes(uid));
 	}
 	return list;
+}
+
+/** Lista los docentes que un profesor de área puede asignar a sus asignaturas. */
+export async function listAssignableProfessors(): Promise<AssignableProfessor[]> {
+	const items: BackendUserItem[] = [];
+	let path: string | null = "/api/usuarios/profesores/?page_size=100";
+
+	while (path) {
+		const raw = await apiRequest<BackendUserItem[] | BackendPage<BackendUserItem>>(path);
+		if (Array.isArray(raw)) {
+			items.push(...raw);
+			break;
+		}
+		items.push(...unwrapList(raw));
+		if (!raw.next) {
+			path = null;
+			continue;
+		}
+		const next = new URL(raw.next, "http://localhost");
+		path = `${next.pathname}${next.search}`;
+	}
+
+	return items.map((item) => {
+		const fullName = `${item.first_name || ""} ${item.last_name || ""}`.trim();
+		return {
+			uid: String(item.id),
+			email: item.email,
+			displayName: fullName || item.email.split("@")[0] || "Sin nombre"
+		};
+	});
 }
 
 /**
@@ -303,6 +345,7 @@ export async function renameAssignment(id: string, title: string): Promise<void>
 export async function updateAssignmentDetails(
 	id: string,
 	title: string,
+	description: string,
 	professorUids: string[],
 	coverFile?: File
 ): Promise<CourseSummary> {
@@ -310,11 +353,12 @@ export async function updateAssignmentDetails(
 		? (() => {
 			const form = new FormData();
 			form.append("title", title);
+			form.append("description", description);
 			form.append("cover_file", coverFile);
 			professorUids.forEach((uid) => form.append("assigned_professors", uid));
 			return form;
 		})()
-		: JSON.stringify({ title, assigned_professors: professorUids.map(Number) });
+		: JSON.stringify({ title, description, assigned_professors: professorUids.map(Number) });
 	const updated = await apiRequest<BackendAsignatura>(`/api/asignaturas/${id}/`, {
 		method: "PATCH",
 		body

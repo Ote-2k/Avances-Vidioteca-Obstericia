@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { isAllowedStudentEmail, STUDENT_EMAIL_DOMAIN_ERROR } from "../services/emailDomains";
+import { isTeacherRole } from "../types";
 import universityLogoWhite from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO_BLANCO.svg";
 
 /** Estructura visual compartida por inicio de sesión y registro. */
@@ -34,7 +35,7 @@ export function LoginPage() {
 	const [busy, setBusy] = useState(false);
 
 	if (!loading && user && profile) {
-		return <Navigate to={profile.role === "admin" ? "/admin" : profile.role === "profesor" ? "/profesor" : "/alumno"} replace />;
+		return <Navigate to={profile.role === "admin" ? "/admin" : isTeacherRole(profile.role) ? "/profesor" : "/alumno"} replace />;
 	}
 
 	/** Valida la sesión con el proveedor y navega al inicio de la app. */

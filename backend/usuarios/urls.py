@@ -7,6 +7,7 @@ from .views import (
     CurrentUserView,
     LoginView,
     LogoutView,
+    ProfessorDirectoryView,
     RegisterView,
     csrf_token,
 )
@@ -21,6 +22,11 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("session-logout/", LogoutView.as_view(), name="session-logout"),
     path("register/", RegisterView.as_view(), name="register"),
+    path(
+        "profesores/",
+        ProfessorDirectoryView.as_view(),
+        name="professor-directory",
+    ),
     path("manage/", AdminUserManageView.as_view(), name="manage-users"),
     path(
         "manage/<int:user_id>/",

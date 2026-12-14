@@ -39,7 +39,7 @@ En otra terminal, configura el frontend para hablar con el backend local y
 arráncalo:
 
 ```powershell
-$env:VITE_API_URL = "http://127.0.0.1:8000"
+$env:VITE_API_URL = "http://localhost:8000"
 npm.cmd ci --prefix Frontend
 npm.cmd --prefix Frontend run dev
 ```

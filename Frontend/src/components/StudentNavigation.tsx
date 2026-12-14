@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { Link } from "react-router-dom";
-import { NotificationCenter } from "./NotificationCenter";
 import {
 	loadStudentNavigation,
 	recordStudentVisit,
@@ -113,15 +112,14 @@ export function FavoriteButton({ item }: { item: StudentNavigationItem }) {
 	><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.43 1.07 6.25L12 17.13 6.38 20.1l1.07-6.25L2.9 9.4l6.3-.9L12 2.8z" /></svg></button>;
 }
 
-/** Panel lateral de historial y favoritos; conserva notificaciones desactivadas en UI. */
+/** Panel lateral de historial y favoritos. */
 export function StudentNavigationPanel({ collapsed = false }: { collapsed?: boolean }) {
 	const navigation = useStudentNavigation();
-	const [section, setSection] = useState<"history" | "favorites" | "notifications" | null>(null);
-	const [unreadCount, setUnreadCount] = useState(0);
+	const [section, setSection] = useState<"history" | "favorites" | null>(null);
 	if (!navigation) return null;
 
 	const items = section === "favorites" ? navigation.favorites : navigation.history;
-	const sectionTitle = section === "history" ? "Historial" : section === "favorites" ? "Favoritos" : "Notificaciones";
+	const sectionTitle = section === "history" ? "Historial" : "Favoritos";
 	return <aside className={`student-navigation${collapsed ? " is-collapsed" : ""}`} aria-label="Navegación personal" aria-hidden={collapsed}>
 		{section === null
 			? <>
@@ -129,7 +127,6 @@ export function StudentNavigationPanel({ collapsed = false }: { collapsed?: bool
 				<nav className="student-navigation-menu" aria-label="Opciones del panel rápido">
 					<button type="button" onClick={() => setSection("history")}><span>Historial</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
 					<button type="button" onClick={() => setSection("favorites")}><span>Favoritos</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
-					<button hidden type="button" onClick={() => setSection("notifications")}><span>Notificaciones{unreadCount > 0 ? ` (${unreadCount})` : ""}</span><span className="student-navigation-chevron" aria-hidden="true">›</span></button>
 				</nav>
 			</>
 			: <>
@@ -137,8 +134,8 @@ export function StudentNavigationPanel({ collapsed = false }: { collapsed?: bool
 					<button className="student-navigation-back" type="button" onClick={() => setSection(null)}><span aria-hidden="true">‹</span> Panel rápido</button>
 					<h2>{sectionTitle}</h2>
 				</header>
-				{navigation.error && section !== "notifications" && <p className="status" role="alert">{navigation.error}</p>}
-				{section !== "notifications" && (navigation.loading
+				{navigation.error && <p className="status" role="alert">{navigation.error}</p>}
+				{navigation.loading
 					? <p className="muted" role="status">Cargando...</p>
 					: items.length
 						? <nav className="student-navigation-list" aria-label={section === "favorites" ? "Favoritos guardados" : "Últimas entradas"}>
@@ -147,8 +144,8 @@ export function StudentNavigationPanel({ collapsed = false }: { collapsed?: bool
 								<span>{item.type}{item.assignmentTitle && item.type !== "asignatura" ? ` · ${item.assignmentTitle}` : ""}</span>
 							</Link>)}
 						</nav>
-						: <p className="muted">{section === "favorites" ? "Todavía no tienes favoritos." : "Todavía no hay entradas recientes."}</p>)}
+						: <p className="muted">{section === "favorites" ? "Todavía no tienes favoritos." : "Todavía no hay entradas recientes."}</p>
+				}
 			</>}
-		<NotificationCenter active={section === "notifications"} onUnreadCountChange={setUnreadCount} />
 	</aside>;
 }

@@ -11,7 +11,7 @@ import { validateDocumentFile, validateVideoSourceFile } from "../services/fileV
 import { resourceNavigationItem } from "../services/studentNavigation";
 import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
-import type { CourseComment, ResourceMaterial, ResourcePopup, ResourceSummary } from "../types";
+import { isTeacherRole, type CourseComment, type ResourceMaterial, type ResourcePopup, type ResourceSummary } from "../types";
 
 /** Reproductor y editor de recurso, con comentarios, materiales y pop-ups temporizados. */
 export function ResourcePage() {
@@ -73,7 +73,7 @@ export function ResourcePage() {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
 	const shareDialogRef = useRef<HTMLDialogElement | null>(null);
-	const isTeacher = profile?.role === "profesor";
+	const isTeacher = isTeacherRole(profile?.role);
 	const isStudent = profile?.role === "alumno";
 	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;

@@ -50,6 +50,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .button-primary:hover { background: var(--blue-dark); }
 .button-quiet { border-color: var(--line); background: white; color: var(--blue-dark); }
 .button-quiet:hover { border-color: var(--silver-blue); background: var(--blue-light); }
+.workspace-back { text-decoration: none; }
 .icon-button { display: inline-grid; width: 42px; min-width: 42px; min-height: 42px; place-items: center; padding: 8px; }
 .icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .favorite-toggle { color: var(--blue-dark); }
@@ -162,7 +163,8 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .user-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .assignment-edit-form { display: grid; width: min(100%, 520px); gap: 10px; }
 .assignment-edit-form label { display: grid; gap: 6px; font-size: .9rem; }
-.assignment-edit-form > label input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }
+.assignment-edit-form > label input, .assignment-edit-form > label textarea { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); font: inherit; }
+.assignment-edit-form > label textarea { resize: none; }
 .assignment-edit-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-danger { border-color: #e2b6b2; background: #fff; color: #8e3028; }
 .button-danger:hover { background: #fff1ef; }
@@ -341,6 +343,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .admin-assignment-info p { margin: 0; color: var(--muted); }
 .admin-assignment-info small { color: var(--muted); }
 .admin-assignment-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.admin-assignment-actions a.button { text-decoration: none; }
 .admin-add-assignment { display: grid; min-height: 280px; align-content: center; justify-items: center; gap: 12px; padding: 24px; border: 1px dashed var(--silver-blue); border-radius: 12px; background: var(--surface); color: var(--blue-dark); cursor: pointer; font: inherit; transition: background .16s ease, border-color .16s ease; }
 .admin-add-assignment:hover { border-color: var(--blue); background: var(--blue-light); }
 .admin-add-assignment-icon { display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 2rem; line-height: 1; }

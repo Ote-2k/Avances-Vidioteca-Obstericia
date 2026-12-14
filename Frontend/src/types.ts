@@ -5,7 +5,17 @@
  * comentarios para que la UI y los servicios trabajen con una estructura
  * consistente.
  */
-export type UserRole = "alumno" | "profesor" | "admin";
+export type UserRole = "alumno" | "profesor" | "profesor_area" | "admin";
+
+/** Ambos roles docentes comparten las mismas funciones de enseñanza. */
+export function isTeacherRole(role: UserRole | null | undefined): boolean {
+	return role === "profesor" || role === "profesor_area";
+}
+
+/** Etiqueta visible para el rol autenticado. */
+export function userRoleLabel(role: UserRole): string {
+	return role === "profesor_area" ? "Profesor de área" : role;
+}
 
 /** Perfil normalizado que consume la interfaz después de autenticar. */
 export interface UserProfile {

@@ -265,7 +265,11 @@ class AsignaturaApiTests(TestCase):
         assignment = Asignatura.objects.get(title="Área de salud")
         update_response = self.client.patch(
             reverse("asignatura-detail", args=(assignment.pk,)),
-            {"title": "Área de salud actualizada"},
+            {
+                "title": "Área de salud actualizada",
+                "description": "Descripción del área",
+                "assigned_professors": [self.other_teacher.pk, self.teacher.pk],
+            },
             format="json",
         )
 
@@ -274,6 +278,29 @@ class AsignaturaApiTests(TestCase):
         self.assertEqual(update_response.status_code, status.HTTP_200_OK)
         assignment.refresh_from_db()
         self.assertEqual(assignment.title, "Área de salud actualizada")
+        self.assertEqual(assignment.description, "Descripción del área")
+        self.assertEqual(
+            set(assignment.assigned_professors.values_list("pk", flat=True)),
+            {self.teacher.pk, self.other_teacher.pk},
+        )
+
+    def test_professor_area_cannot_remove_themselves_from_owned_assignment(self):
+        self.client.force_authenticate(self.other_teacher)
+        create_response = self.client.post(
+            self.list_url,
+            {"title": "Asignatura del área"},
+            format="json",
+        )
+        assignment_id = create_response.data["id"]
+
+        update_response = self.client.patch(
+            reverse("asignatura-detail", args=(assignment_id,)),
+            {"assigned_professors": [self.teacher.pk]},
+            format="json",
+        )
+
+        self.assertEqual(update_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("No puedes quitarte", str(update_response.data))
 
     def test_admin_role_can_access_and_manage_all_assignments(self):
         admin = User.objects.create_user(

@@ -33,7 +33,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /** Reduce los roles detallados del backend a los que reconoce el frontend. */
 function normalizeRole(rawRole: string): UserRole {
 	if (rawRole === "admin") return "admin";
-	if (rawRole === "profesor" || rawRole === "profesor_area") return "profesor";
+	if (rawRole === "profesor_area") return "profesor_area";
+	if (rawRole === "profesor") return "profesor";
 	return "alumno";
 }
 

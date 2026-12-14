@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { addCourseComment, createResource, deleteResource, getCourse, updateCourse } from "../services/courses";
 import { assignmentNavigationItem, unitNavigationItem } from "../services/studentNavigation";
 import type { CourseView } from "../services/courses";
+import { isTeacherRole } from "../types";
 
 /** Vista de asignatura: unidades, recursos, comentarios y acciones docentes. */
 export function CoursePage() {
@@ -28,7 +29,7 @@ export function CoursePage() {
 	const lastObservedUnit = useRef("");
 	const unitDialogRef = useRef<HTMLDialogElement | null>(null);
 	const navigate = useNavigate();
-	const isTeacher = profile?.role === "profesor";
+	const isTeacher = isTeacherRole(profile?.role);
 	const isStudent = profile?.role === "alumno";
 	const canManageContent = isTeacher || profile?.role === "admin";
 	const canUseQuickNavigation = isTeacher || isStudent;

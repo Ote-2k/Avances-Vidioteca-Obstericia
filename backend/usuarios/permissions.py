@@ -28,3 +28,15 @@ class IsApplicationAdmin(HasApplicationRole):
     """Permite operaciones administrativas a la persona con rol admin de la API."""
 
     allowed_roles = (User.Role.ADMIN,)
+
+
+class CanViewProfessorDirectory(BasePermission):
+    """Permite consultar docentes al admin y al profesor de área."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.role in (User.Role.ADMIN, User.Role.PROFESOR_AREA)
+        )

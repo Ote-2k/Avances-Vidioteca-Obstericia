@@ -8,7 +8,11 @@ from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
 
 from .models import User
-from .permissions import IsApplicationAdmin, IsProfessorOrAreaTeacher
+from .permissions import (
+    CanViewProfessorDirectory,
+    IsApplicationAdmin,
+    IsProfessorOrAreaTeacher,
+)
 
 
 class UserManagerTests(TestCase):
@@ -517,6 +521,49 @@ class UserListApiTests(TestCase):
         self.assertEqual(len(response.data["results"]), 10)
 
 
+class ProfessorDirectoryApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.url = reverse("usuarios:professor-directory")
+        self.area_teacher = User.objects.create_user(
+            email="area@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR_AREA,
+        )
+        self.teacher = User.objects.create_user(
+            email="profesor@example.com",
+            password="Clave-segura-123",
+            role=User.Role.PROFESOR,
+            first_name="Ana",
+        )
+        User.objects.create_user(
+            email="alumna@example.com",
+            password="Clave-segura-123",
+            role=User.Role.ALUMNO,
+        )
+
+    def test_area_teacher_can_list_only_assignable_teachers(self):
+        self.client.force_authenticate(self.area_teacher)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(
+            {item["role"] for item in response.data["results"]},
+            {User.Role.PROFESOR, User.Role.PROFESOR_AREA},
+        )
+
+    def test_regular_professor_and_anonymous_user_cannot_list_directory(self):
+        self.client.force_authenticate(self.teacher)
+        teacher_response = self.client.get(self.url)
+        self.client.force_authenticate(None)
+        anonymous_response = self.client.get(self.url)
+
+        self.assertEqual(teacher_response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(anonymous_response.status_code, status.HTTP_403_FORBIDDEN)
+
+
 class RolePermissionTests(TestCase):
     def setUp(self):
         self.request_factory = APIRequestFactory()
@@ -548,3 +595,10 @@ class RolePermissionTests(TestCase):
     def test_anonymous_user_has_no_role_permissions(self):
         self.assertFalse(self.check_permission(IsProfessorOrAreaTeacher))
         self.assertFalse(self.check_permission(IsApplicationAdmin))
+
+    def test_only_admin_and_area_teacher_can_view_professor_directory(self):
+        self.assertTrue(self.check_permission(CanViewProfessorDirectory, User.Role.ADMIN))
+        self.assertTrue(self.check_permission(CanViewProfessorDirectory, User.Role.PROFESOR_AREA))
+        self.assertFalse(self.check_permission(CanViewProfessorDirectory, User.Role.PROFESOR))
+        self.assertFalse(self.check_permission(CanViewProfessorDirectory, User.Role.ALUMNO))
+        self.assertFalse(self.check_permission(CanViewProfessorDirectory))

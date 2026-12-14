@@ -8,6 +8,7 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.generics import ListAPIView
 from rest_framework.mixins import ListModelMixin
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -16,7 +17,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from .models import User
 from .pagination import UserPagination
-from .permissions import IsApplicationAdmin
+from .permissions import CanViewProfessorDirectory, IsApplicationAdmin
 from .serializers import (
     AdminUserUpdateSerializer,
     UserListSerializer,
@@ -137,6 +138,19 @@ class UserListViewSet(ListModelMixin, GenericViewSet):
     serializer_class = UserListSerializer
     permission_classes = (IsApplicationAdmin,)
     pagination_class = UserPagination
+
+
+class ProfessorDirectoryView(ListAPIView):
+    """Lista docentes que pueden asignarse a una asignatura."""
+
+    authentication_classes = (SessionAuthentication,)
+    permission_classes = (CanViewProfessorDirectory,)
+    serializer_class = UserListSerializer
+    pagination_class = UserPagination
+    queryset = User.objects.filter(
+        role__in=(User.Role.PROFESOR, User.Role.PROFESOR_AREA),
+    ).order_by("first_name", "last_name", "id")
+
 
 class AdminUserManageView(APIView):
     """Permite al administrador crear profesores, cambiar roles o eliminar cuentas."""

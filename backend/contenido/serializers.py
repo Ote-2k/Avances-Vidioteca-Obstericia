@@ -40,6 +40,25 @@ class AsignaturaSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "owner", "created_at", "updated_at")
 
+    def validate_assigned_professors(self, professors):
+        request = self.context.get("request")
+        assignment = self.instance
+        if (
+            request
+            and request.user.is_authenticated
+            and request.user.role == User.Role.PROFESOR_AREA
+            and assignment
+            and (
+                assignment.owner_id == request.user.pk
+                or assignment.assigned_professors.filter(pk=request.user.pk).exists()
+            )
+            and request.user.pk not in {professor.pk for professor in professors}
+        ):
+            raise serializers.ValidationError(
+                "No puedes quitarte como profesor de área de la asignatura."
+            )
+        return professors
+
     def validate_cover_file(self, file):
         if file.size >= 5 * 1024 * 1024:
             raise serializers.ValidationError(

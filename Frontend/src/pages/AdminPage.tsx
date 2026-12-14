@@ -47,6 +47,7 @@ export function AdminPage() {
 	const [assignmentBusy, setAssignmentBusy] = useState(false);
 	const [editingAssignmentId, setEditingAssignmentId] = useState("");
 	const [editingAssignmentTitle, setEditingAssignmentTitle] = useState("");
+	const [editingAssignmentDescription, setEditingAssignmentDescription] = useState("");
 	const [editingProfessorUids, setEditingProfessorUids] = useState<string[]>([]);
 	const [editingAssignmentCover, setEditingAssignmentCover] = useState<File | null>(null);
 	const [editingAssignmentCoverPreview, setEditingAssignmentCoverPreview] = useState("");
@@ -54,6 +55,7 @@ export function AdminPage() {
 	const [teacherEmail, setTeacherEmail] = useState("");
 	const [teacherName, setTeacherName] = useState("");
 	const [teacherPassword, setTeacherPassword] = useState("");
+	const [teacherRole, setTeacherRole] = useState<"profesor" | "profesor_area">("profesor");
 	const [editingUserId, setEditingUserId] = useState("");
 	const [editingUserEmail, setEditingUserEmail] = useState("");
 	const [editingUserFirstName, setEditingUserFirstName] = useState("");
@@ -178,6 +180,7 @@ export function AdminPage() {
 	function startEditingAssignment(assignment: CourseSummary) {
 		setEditingAssignmentId(assignment.id);
 		setEditingAssignmentTitle(assignment.title);
+		setEditingAssignmentDescription(assignment.description || "");
 		setEditingProfessorUids(
 			assignment.professorUids?.length ? assignment.professorUids : assignment.ownerUid ? [assignment.ownerUid] : []
 		);
@@ -188,6 +191,7 @@ export function AdminPage() {
 	function cancelEditingAssignment() {
 		setEditingAssignmentId("");
 		setEditingAssignmentTitle("");
+		setEditingAssignmentDescription("");
 		setEditingProfessorUids([]);
 		setEditingAssignmentCover(null);
 	}
@@ -196,6 +200,7 @@ export function AdminPage() {
 	async function saveAssignmentDetails(event: FormEvent<HTMLFormElement>, assignment: CourseSummary) {
 		event.preventDefault();
 		const title = editingAssignmentTitle.trim();
+		const description = editingAssignmentDescription.trim();
 		if (!title) return;
 		const professorUids = [...new Set(editingProfessorUids)];
 		if (!professorUids.length) {
@@ -207,6 +212,7 @@ export function AdminPage() {
 			const updated = await updateAssignmentDetails(
 				assignment.id,
 				title,
+				description,
 				professorUids,
 				editingAssignmentCover || undefined
 			);
@@ -216,6 +222,7 @@ export function AdminPage() {
 						? {
 								...item,
 								title,
+								description,
 								coverUrl: updated.coverUrl,
 								ownerUid: professorUids[0],
 								professorUids
@@ -325,14 +332,15 @@ export function AdminPage() {
 					email: teacherEmail.trim(),
 					name: teacherName.trim(),
 					password: teacherPassword,
-					role: "profesor"
+					role: teacherRole
 				})
 			});
 			await loadUsers();
 			setTeacherEmail("");
 			setTeacherName("");
 			setTeacherPassword("");
-			setStatus("Cuenta de profesor creada.");
+			setTeacherRole("profesor");
+			setStatus(teacherRole === "profesor_area" ? "Cuenta de profesor de área creada." : "Cuenta de profesor creada.");
 		} catch (error) {
 			console.error(error);
 			setStatus(error instanceof Error ? error.message : "No se pudo crear el profesor.");
@@ -430,6 +438,15 @@ export function AdminPage() {
 															value={editingAssignmentTitle}
 															onChange={(event) => setEditingAssignmentTitle(event.target.value)}
 															required
+														/>
+													</label>
+													<label>
+														Descripción
+														<textarea
+															maxLength={1000}
+															value={editingAssignmentDescription}
+															onChange={(event) => setEditingAssignmentDescription(event.target.value)}
+															rows={3}
 														/>
 													</label>
 													<fieldset className="teacher-checkbox-group">
@@ -650,7 +667,15 @@ export function AdminPage() {
 							onChange={(event) => setTeacherPassword(event.target.value)}
 							required
 						/>
-						<button className="button button-primary">Crear profesor</button>
+						<select
+							aria-label="Tipo de profesor"
+							value={teacherRole}
+							onChange={(event) => setTeacherRole(event.target.value === "profesor_area" ? "profesor_area" : "profesor")}
+						>
+							<option value="profesor">Profesor</option>
+							<option value="profesor_area">Profesor de área</option>
+						</select>
+						<button className="button button-primary">Crear cuenta docente</button>
 					</form>
 					<label className="search-label">
 						Buscar usuario
