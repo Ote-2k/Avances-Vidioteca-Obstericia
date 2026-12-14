@@ -29,6 +29,7 @@ class AsignaturaSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "description",
+            "categoria",
             "cover_url",
             "cover_file",
             "owner",

@@ -21,6 +21,7 @@ export interface CourseSummary {
 	id: string;
 	title: string;
 	description?: string;
+	categoria?: string;
 	coverUrl?: string;
 	ownerUid?: string;
 	/** Incluye propietario y profesores asignados con acceso a editar. */

@@ -25,6 +25,7 @@ interface BackendAsignatura {
 	id: number;
 	title: string;
 	description?: string;
+	categoria?: string;
 	cover_url?: string;
 	cover_file?: string | null;
 	owner?: number | null;
@@ -191,6 +192,7 @@ function mapAsignatura(item: BackendAsignatura): CourseSummary {
 		id: String(item.id),
 		title: item.title || "Asignatura sin nombre",
 		description: item.description || "",
+		categoria: item.categoria || "categoria-1",
 		coverUrl: item.cover_file || item.cover_url || "",
 		ownerUid: ownerStr,
 		professorUids,

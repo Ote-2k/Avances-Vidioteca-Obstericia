@@ -39,6 +39,23 @@ class Asignatura(models.Model):
     created_at = models.DateTimeField("fecha de creación", auto_now_add=True)
     updated_at = models.DateTimeField("última actualización", auto_now=True)
 
+    CATEGORIAS = [
+        ("categoria-1", "01 FUNDAMENTOS DE ENFERMERÍA"),
+        ("categoria-2", "02 OBSTETRICIA"),
+        ("categoria-3", "03 GINECOLOGÍA"),
+        ("categoria-4", "04 NEONATOLOGÍA"),
+        ("categoria-5", "05 SALUD SEXUAL Y REPRODUCTIVA"),
+        ("categoria-6", "06 ATENCIÓN PRIMARIA Y SALUD FAMILIAR"),
+        ("categoria-7", "07 CIENCIAS BIOMÉDICAS Y FARMACOLOGÍA"),
+        ("categoria-8", "08 GESTIÓN, INVESTIGACIÓN Y EJERCICIO PROFESIONAL"),
+    ]
+
+    categoria = models.CharField(
+        max_length=20,
+        choices=CATEGORIAS,
+        default="categoria-1",
+    )
+
     class Meta:
         db_table = "contenido_assignment"
         ordering = ("title",)
