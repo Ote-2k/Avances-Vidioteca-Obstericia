@@ -1,4 +1,4 @@
-import { getVideoEmbedProvider, getYouTubeVideoId, toEmbedUrl } from "./videoUrls";
+import { getVideoEmbedProvider, getYouTubeVideoId, supportsTimedPopups, toEmbedUrl } from "./videoUrls";
 
 describe("toEmbedUrl", () => {
 	it("converts YouTube watch URLs to embed URLs and preserves start time", () => {
@@ -17,6 +17,7 @@ describe("toEmbedUrl", () => {
 		expect(toEmbedUrl(sharedUrl))
 			.toBe("https://drive.google.com/file/d/file_123-abc/preview");
 		expect(getVideoEmbedProvider(sharedUrl)).toBe("drive");
+		expect(supportsTimedPopups(sharedUrl)).toBe(false);
 	});
 
 	it("converts Google Drive open links that carry the file ID as a query parameter", () => {
@@ -24,6 +25,11 @@ describe("toEmbedUrl", () => {
 		expect(toEmbedUrl(sharedUrl))
 			.toBe("https://drive.google.com/file/d/file_123-abc/preview");
 		expect(getVideoEmbedProvider(sharedUrl)).toBe("drive");
+	});
+
+	it("allows timed pop-ups for supported players and direct video URLs", () => {
+		expect(supportsTimedPopups("https://www.youtube.com/watch?v=video123")).toBe(true);
+		expect(supportsTimedPopups("https://cdn.example.com/video.mp4")).toBe(true);
 	});
 
 	it("leaves non-file Drive links unchanged", () => {

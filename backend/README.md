@@ -76,7 +76,10 @@ En Vercel, `Frontend/vercel.json` reenvía `/api/*` al servicio de Render y el
 cliente usa rutas del mismo origen para que el navegador envíe las cookies de
 sesión y CSRF incluso si bloquea cookies de terceros. No configures
 `VITE_API_URL` en el entorno de producción de Vercel; en desarrollo local sí
-puedes usarla para apuntar al backend.
+puedes usarla para apuntar al backend. Cada deployment de preview de Vercel
+puede tener un origen distinto: agrega su URL HTTPS exacta a `FRONTEND_ORIGINS`
+en Render si necesitas probar operaciones de escritura desde ese preview. Si no,
+Django puede rechazar el guardado con un error CSRF aunque la aplicación cargue.
 
 ## Preparación para producción en Render
 

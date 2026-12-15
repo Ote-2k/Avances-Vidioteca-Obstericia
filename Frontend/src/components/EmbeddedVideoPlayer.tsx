@@ -86,43 +86,12 @@ export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, Embedde
 		const playerRef = useRef<YouTubePlayer | null>(null);
 		const playerReadyRef = useRef(false);
 		const playerLastTimeRef = useRef<number | null>(null);
-		const driveClockOriginRef = useRef(0);
-		const driveElapsedRef = useRef(0);
 		const callbacksRef = useRef({ onTimeUpdate, onSeeked, onDurationChange });
 		const [playerError, setPlayerError] = useState("");
-		const [driveClockRunning, setDriveClockRunning] = useState(false);
-		const [driveElapsed, setDriveElapsed] = useState(0);
-		const [driveTimeInput, setDriveTimeInput] = useState("0");
 
 		useEffect(() => {
 			callbacksRef.current = { onTimeUpdate, onSeeked, onDurationChange };
 		}, [onDurationChange, onSeeked, onTimeUpdate]);
-
-		function updateDriveTime(seconds: number) {
-			driveElapsedRef.current = seconds;
-			setDriveElapsed(seconds);
-			setDriveTimeInput(String(Number(seconds.toFixed(1))));
-		}
-
-		function seekDriveClock(seconds: number) {
-			updateDriveTime(seconds);
-			if (driveClockRunning) driveClockOriginRef.current = performance.now() - seconds * 1000;
-			callbacksRef.current.onSeeked(seconds);
-		}
-
-		function pauseDriveClock() {
-			if (!driveClockRunning) return;
-			const seconds = Math.max(0, (performance.now() - driveClockOriginRef.current) / 1000);
-			updateDriveTime(seconds);
-			setDriveClockRunning(false);
-			callbacksRef.current.onTimeUpdate(seconds, false);
-		}
-
-		function startDriveClock() {
-			driveClockOriginRef.current = performance.now() - driveElapsedRef.current * 1000;
-			setDriveClockRunning(true);
-			callbacksRef.current.onTimeUpdate(driveElapsedRef.current, true);
-		}
 
 		useImperativeHandle(ref, () => ({
 			seekTo(seconds) {
@@ -135,7 +104,7 @@ export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, Embedde
 					return;
 				}
 				if (provider === "drive") {
-					seekDriveClock(seconds);
+					callbacksRef.current.onSeeked(seconds);
 					if (frameRef.current) {
 						const embedUrl = new URL(frameRef.current.src);
 						embedUrl.searchParams.set("start", String(seconds));
@@ -145,17 +114,15 @@ export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, Embedde
 			},
 			play() {
 				if (provider === "youtube") playerRef.current?.playVideo();
-				if (provider === "drive") startDriveClock();
 			},
 			pause() {
 				if (provider === "youtube") playerRef.current?.pauseVideo();
-				if (provider === "drive") pauseDriveClock();
 			},
 			scrollIntoView() {
 				playerHostRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
 				frameRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
 			}
-		}), [driveClockRunning, provider]);
+		}), [provider]);
 
 		useEffect(() => {
 			if (provider !== "youtube" || !videoId || !playerHostRef.current) return;
@@ -234,50 +201,7 @@ export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, Embedde
 			};
 		}, [initialTime, provider, title, videoId]);
 
-		useEffect(() => {
-			if (provider !== "drive" || !driveClockRunning) return;
-			const timerId = window.setInterval(() => {
-				const seconds = Math.max(0, (performance.now() - driveClockOriginRef.current) / 1000);
-				updateDriveTime(seconds);
-				callbacksRef.current.onTimeUpdate(seconds, true);
-			}, 200);
-			return () => window.clearInterval(timerId);
-		}, [driveClockRunning, provider]);
-
-		useEffect(() => {
-			if (provider !== "drive") return;
-			driveClockOriginRef.current = 0;
-			driveElapsedRef.current = 0;
-			setDriveClockRunning(false);
-			setDriveElapsed(0);
-			setDriveTimeInput("0");
-			callbacksRef.current.onSeeked(0);
-		}, [provider, source]);
-
-		function syncDriveClock() {
-			const seconds = Number(driveTimeInput);
-			if (!Number.isFinite(seconds) || seconds < 0) return;
-			seekDriveClock(seconds);
-		}
-
-		function resetDriveClock() {
-			seekDriveClock(0);
-			if (driveClockRunning) driveClockOriginRef.current = performance.now();
-		}
-
 		return <div className="embedded-video">
-			{provider === "drive" && <div className="drive-sync-controls">
-				<p>Sincronización aproximada: inicia y pausa este reloj junto con el video de Drive.</p>
-				<div>
-					<span>Reloj: {driveElapsed.toFixed(1)} s</span>
-					<button className="button button-quiet" type="button" onClick={driveClockRunning ? pauseDriveClock : startDriveClock}>
-						{driveClockRunning ? "Pausar reloj" : driveElapsed > 0 ? "Reanudar reloj" : "Iniciar reloj"}
-					</button>
-					<label>Segundo actual<input aria-label="Segundo actual del reloj de Drive" type="number" min="0" step="0.1" value={driveTimeInput} onChange={(event) => setDriveTimeInput(event.target.value)} /></label>
-					<button className="button button-quiet" type="button" onClick={syncDriveClock}>Sincronizar</button>
-					<button className="button button-quiet" type="button" onClick={resetDriveClock}>Reiniciar</button>
-				</div>
-			</div>}
 			<div className="player-shell embedded-video-shell">
 				{provider === "youtube" && !playerError
 					? <div className="resource-player" ref={playerHostRef} />

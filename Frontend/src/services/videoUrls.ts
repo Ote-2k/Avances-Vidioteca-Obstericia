@@ -26,6 +26,10 @@ export function getVideoEmbedProvider(url: string): VideoEmbedProvider | null {
 	return null;
 }
 
+export function supportsTimedPopups(url: string): boolean {
+	return getVideoEmbedProvider(url) !== "drive";
+}
+
 export function toEmbedUrl(url: string, startTime?: number): string {
 	const youtubeVideoId = getYouTubeVideoId(url);
 	if (youtubeVideoId) {

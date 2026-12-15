@@ -1,3 +1,5 @@
+import { assertApiSuccessPayload, formatApiErrorMessage } from "./apiErrors";
+
 /** URL base compartida; en Vercel la API se sirve desde el mismo origen. */
 const DEFAULT_API_URL = "https://avances-vidioteca-obstericia.onrender.com";
 
@@ -15,17 +17,7 @@ export class ApiError extends Error {
 
 	/** Prefiere el detalle de DRF y conserva la respuesta para diagnóstico. */
 	constructor(status: number, data: unknown) {
-		const detail = (
-			typeof data === "object"
-			&& data !== null
-			&& "detail" in data
-			&& typeof data.detail === "string"
-		)
-			? data.detail
-			: typeof data === "string"
-				? data
-				: `La solicitud a la API falló (${status}).`;
-		super(detail);
+		super(formatApiErrorMessage(status, data));
 		this.name = "ApiError";
 		this.status = status;
 		this.data = data;
@@ -96,5 +88,6 @@ export async function apiRequest<T>(
 	const data = await readResponseBody(response);
 
 	if (!response.ok) throw new ApiError(response.status, data);
+	assertApiSuccessPayload(response.status, data);
 	return data as T;
 }
