@@ -38,10 +38,11 @@ async function readResponseBody(response: Response): Promise<unknown> {
 }
 
 /** Obtiene una cookie/token CSRF antes de enviar operaciones que cambian datos. */
-async function getCsrfToken(): Promise<string> {
+async function getCsrfToken(signal?: AbortSignal): Promise<string> {
 	const response = await fetch(`${API_BASE_URL}/api/usuarios/csrf/`, {
 		credentials: "include",
 		headers: { Accept: "application/json" },
+		signal,
 	});
 	const data = await readResponseBody(response);
 
@@ -77,7 +78,7 @@ export async function apiRequest<T>(
 		headers.set("Content-Type", "application/json");
 	}
 	if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
-		headers.set("X-CSRFToken", await getCsrfToken());
+		headers.set("X-CSRFToken", await getCsrfToken(options.signal ?? undefined));
 	}
 
 	const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {

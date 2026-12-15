@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { getVideoEmbedProvider, getYouTubeVideoId, toEmbedUrl } from "../services/videoUrls";
+import type { ResourcePopup } from "../types";
+import { PopupTimelineMarkers } from "./PopupTimelineMarkers";
 
 interface YouTubePlayer {
 	getCurrentTime(): number;
@@ -50,6 +52,9 @@ interface EmbeddedVideoPlayerProps {
 	onTimeUpdate: (currentTime: number, isPlaying: boolean) => void;
 	onSeeked: (currentTime: number) => void;
 	onDurationChange: (duration: number) => void;
+	timelineMarkers?: ResourcePopup[];
+	timelineDuration?: number;
+	onTimelineMarkerClick?: (popup: ResourcePopup) => void;
 }
 
 let youtubeApiPromise: Promise<YouTubeApi> | null = null;
@@ -78,7 +83,7 @@ function loadYouTubeApi(): Promise<YouTubeApi> {
 }
 
 export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, EmbeddedVideoPlayerProps>(
-	function EmbeddedVideoPlayer({ source, title, initialTime = 0, overlay, onTimeUpdate, onSeeked, onDurationChange }, ref) {
+	function EmbeddedVideoPlayer({ source, title, initialTime = 0, overlay, onTimeUpdate, onSeeked, onDurationChange, timelineMarkers = [], timelineDuration = 0, onTimelineMarkerClick }, ref) {
 		const provider = getVideoEmbedProvider(source);
 		const videoId = provider === "youtube" ? getYouTubeVideoId(source) : "";
 		const playerHostRef = useRef<HTMLDivElement | null>(null);
@@ -214,6 +219,12 @@ export const EmbeddedVideoPlayer = forwardRef<EmbeddedVideoPlayerHandle, Embedde
 					/>}
 				{overlay && <div className="embedded-video-overlay">{overlay}</div>}
 			</div>
+			{onTimelineMarkerClick && !playerError && <PopupTimelineMarkers
+				markers={timelineMarkers}
+				duration={timelineDuration}
+				className="embedded-video-timeline-markers"
+				onSelect={onTimelineMarkerClick}
+			/>}
 			{playerError && <p className="embedded-video-error" role="status">{playerError} El video seguirá disponible, pero los pop-ups sincronizados no funcionarán.</p>}
 		</div>;
 	}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import type { ResourcePopup } from "../types";
+import { PopupTimelineMarkers } from "./PopupTimelineMarkers";
 
 /** Contracto entre el reproductor y su página contenedora. */
 interface CustomVideoPlayerProps {
@@ -17,6 +19,8 @@ interface CustomVideoPlayerProps {
 	onTimeUpdate: (video: HTMLVideoElement) => void;
 	onSeeking?: () => void;
 	onSeeked?: (video: HTMLVideoElement, wasReversing: boolean) => void;
+	timelineMarkers?: ResourcePopup[];
+	onTimelineMarkerClick?: (popup: ResourcePopup) => void;
 	trimSelection?: {
 		start: number;
 		end: number;
@@ -36,7 +40,7 @@ const maximumZoom = 4;
  * Reproductor con búsqueda, cuadro a cuadro, retroceso simulado, zoom,
  * pantalla completa y controles de recorte accesibles por ratón y teclado.
  */
-export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime, shouldPause = false, videoRef, onLoadedMetadata, onTimeUpdate, onSeeking, onSeeked, trimSelection, children }: CustomVideoPlayerProps) {
+export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime, shouldPause = false, videoRef, onLoadedMetadata, onTimeUpdate, onSeeking, onSeeked, timelineMarkers = [], onTimelineMarkerClick, trimSelection, children }: CustomVideoPlayerProps) {
 	const playerRef = useRef<HTMLDivElement | null>(null);
 	const frameDuration = useRef(1 / 30);
 	const onTimeUpdateRef = useRef(onTimeUpdate);
@@ -495,18 +499,27 @@ export function CustomVideoPlayer({ source, poster, minimumTime = 0, maximumTime
 		{children}
 		{error && <p className="custom-player-error" role="alert">{error}</p>}
 		<div className="custom-video-controls">
-			<input
-				className="custom-video-progress"
-				type="range"
-				min="0"
-				max={segmentDuration}
-				step="0.1"
-				value={relativeCurrentTime}
-				aria-label="Posición del video"
-				aria-valuetext={`${formatVideoTime(relativeCurrentTime)} de ${formatVideoTime(segmentDuration)}`}
-				disabled={progressDisabled}
-				onChange={(event) => seekTo(lowerBound + Number(event.target.value))}
-			/>
+			<div className="custom-video-progress-wrap">
+				<input
+					className="custom-video-progress"
+					type="range"
+					min="0"
+					max={segmentDuration}
+					step="0.1"
+					value={relativeCurrentTime}
+					aria-label="Posición del video"
+					aria-valuetext={`${formatVideoTime(relativeCurrentTime)} de ${formatVideoTime(segmentDuration)}`}
+					disabled={progressDisabled}
+					onChange={(event) => seekTo(lowerBound + Number(event.target.value))}
+				/>
+				{onTimelineMarkerClick && <PopupTimelineMarkers
+					markers={timelineMarkers}
+					start={lowerBound}
+					duration={segmentDuration}
+					className="custom-video-timeline-markers"
+					onSelect={onTimelineMarkerClick}
+				/>}
+			</div>
 			{trimSelection && segmentDuration >= 0.1 && <div className="custom-video-trim-selector" role="group" aria-label="Tramo visible del video">
 				<div className="custom-video-trim-track" />
 				<div className="custom-video-trim-selected" style={{ left: `${trimStartPosition}%`, width: `${trimEndPosition - trimStartPosition}%` }} />

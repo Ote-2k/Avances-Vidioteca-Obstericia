@@ -472,7 +472,8 @@ export async function deleteResourcePopup(popupId: string): Promise<void> {
 export async function updateResource(
 	_assignmentId: string,
 	resourceId: string,
-	changes: Partial<ResourceSummary> & { videoFile?: Blob | null }
+	changes: Partial<ResourceSummary> & { videoFile?: Blob | null },
+	signal?: AbortSignal
 ): Promise<ResourceSummary | null> {
 	const payload: Record<string, unknown> = {};
 	if (changes.title !== undefined) payload.title = changes.title;
@@ -499,7 +500,8 @@ export async function updateResource(
 		}
 		const result = await apiRequest<BackendRecurso>(`/api/recursos/${resourceId}/`, {
 			method: "PATCH",
-			body
+			body,
+			signal
 		});
 		return mapResource(result, new Map());
 	}

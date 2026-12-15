@@ -14,13 +14,29 @@ import coreURL from "@ffmpeg/core?url";
 import wasmURL from "@ffmpeg/core/wasm?url";
 
 let ffmpegPromise: Promise<FFmpeg> | null = null;
+let ffmpegInstance: FFmpeg | null = null;
+
+function createAbortError(): DOMException {
+	return new DOMException("El procesamiento del video fue cancelado.", "AbortError");
+}
+
+function terminateFFmpeg(instance?: FFmpeg): void {
+	const ffmpeg = instance || ffmpegInstance;
+	if (!ffmpeg) return;
+	if (ffmpegInstance === ffmpeg) {
+		ffmpegInstance = null;
+		ffmpegPromise = null;
+	}
+	ffmpeg.terminate();
+}
 
 /**
  * Genera una miniatura JPEG de un archivo local o URL reproducible.
  * YouTube usa su miniatura pública porque el navegador no permite capturar
  * un iframe de otro origen en un canvas.
  */
-export async function generateVideoThumbnail(source: Blob | string): Promise<string> {
+export async function generateVideoThumbnail(source: Blob | string, signal?: AbortSignal): Promise<string> {
+	if (signal?.aborted) throw createAbortError();
 	if (typeof source === "string") {
 		try {
 			const url = new URL(source);
@@ -42,7 +58,10 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 	video.src = objectUrl || source as string;
 	try {
 		await new Promise<void>((resolve, reject) => {
-			const timeout = window.setTimeout(() => reject(new Error("No se pudo cargar el video para generar la miniatura.")), 15000);
+			const timeout = window.setTimeout(() => {
+				cleanup();
+				reject(new Error("No se pudo cargar el video para generar la miniatura."));
+			}, 15000);
 			/** Retira listeners y timeout en todos los caminos de finalización. */
 			const cleanup = () => {
 				window.clearTimeout(timeout);
@@ -50,11 +69,16 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 				video.removeEventListener("loadeddata", onLoadedData);
 				video.removeEventListener("seeked", onSeeked);
 				video.removeEventListener("error", onError);
+				signal?.removeEventListener("abort", onAbort);
 			};
 			/** Rechaza cargas con errores de decodificación del navegador. */
 			const onError = () => {
 				cleanup();
 				reject(new Error("No se pudo leer el video para generar la miniatura. Sube un archivo de video compatible."));
+			};
+			const onAbort = () => {
+				cleanup();
+				reject(createAbortError());
 			};
 			/** Completa la espera cuando el video alcanza el cuadro solicitado. */
 			const onSeeked = () => {
@@ -81,8 +105,14 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 			video.addEventListener("loadedmetadata", onMetadata);
 			video.addEventListener("seeked", onSeeked);
 			video.addEventListener("error", onError);
+			signal?.addEventListener("abort", onAbort, { once: true });
+			if (signal?.aborted) {
+				onAbort();
+				return;
+			}
 			video.load();
 		});
+		if (signal?.aborted) throw createAbortError();
 		const canvas = document.createElement("canvas");
 		canvas.width = 480;
 		canvas.height = 270;
@@ -98,7 +128,8 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 			throw new Error("El video externo no permite generar una miniatura. Sube el archivo de video para continuar.");
 		}
 	} catch (error) {
-		if (source instanceof Blob) return await generateVideoThumbnailWithFFmpeg(source);
+		if (signal?.aborted) throw createAbortError();
+		if (source instanceof Blob) return await generateVideoThumbnailWithFFmpeg(source, signal);
 		throw error;
 	} finally {
 		video.removeAttribute("src");
@@ -108,11 +139,17 @@ export async function generateVideoThumbnail(source: Blob | string): Promise<str
 }
 
 /** Alternativa FFmpeg para archivos locales que el navegador no pudo capturar. */
-async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
-	const ffmpeg = await getFFmpeg();
+async function generateVideoThumbnailWithFFmpeg(source: Blob, signal?: AbortSignal): Promise<string> {
+	if (signal?.aborted) throw createAbortError();
+	let ffmpeg: FFmpeg | null = null;
+	const handleAbort = () => terminateFFmpeg(ffmpeg || undefined);
+	signal?.addEventListener("abort", handleAbort, { once: true });
+	if (signal?.aborted) handleAbort();
 	const inputName = `thumbnail-${crypto.randomUUID()}`;
 	const outputName = `thumbnail-${crypto.randomUUID()}.jpg`;
 	try {
+		ffmpeg = await getFFmpeg();
+		if (signal?.aborted) throw createAbortError();
 		await ffmpeg.writeFile(inputName, await fetchFile(source));
 		const result = await ffmpeg.exec([
 			"-ss", "0",
@@ -122,14 +159,22 @@ async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
 			"-an",
 			outputName
 		]);
+		if (signal?.aborted) throw createAbortError();
 		if (result !== 0) throw new Error("FFmpeg no pudo generar la miniatura del video.");
 		const image = await ffmpeg.readFile(outputName);
+		if (signal?.aborted) throw createAbortError();
 		const bytes = typeof image === "string" ? new TextEncoder().encode(image) : Uint8Array.from(image);
 		let binary = "";
 		for (const byte of bytes) binary += String.fromCharCode(byte);
 		return `data:image/jpeg;base64,${btoa(binary)}`;
+	} catch (error) {
+		if (signal?.aborted) throw createAbortError();
+		throw error;
 	} finally {
-		await Promise.all([inputName, outputName].map((name) => ffmpeg.deleteFile(name).catch(() => {})));
+		signal?.removeEventListener("abort", handleAbort);
+		if (ffmpeg) {
+			await Promise.all([inputName, outputName].map((name) => ffmpeg?.deleteFile(name).catch(() => {})));
+		}
 	}
 }
 
@@ -137,10 +182,14 @@ async function generateVideoThumbnailWithFFmpeg(source: Blob): Promise<string> {
 async function getFFmpeg(): Promise<FFmpeg> {
 	if (!ffmpegPromise) {
 		const ffmpeg = new FFmpeg();
+		ffmpegInstance = ffmpeg;
 		ffmpegPromise = ffmpeg.load({ coreURL, wasmURL })
 			.then(() => ffmpeg)
 			.catch((error: unknown) => {
-				ffmpegPromise = null;
+				if (ffmpegInstance === ffmpeg) {
+					ffmpegInstance = null;
+					ffmpegPromise = null;
+				}
 				throw error;
 			});
 	}
@@ -152,23 +201,35 @@ async function getFFmpeg(): Promise<FFmpeg> {
  * Informa progreso, conserva una cola breve de logs para errores y elimina
  * archivos temporales al finalizar.
  */
-export async function transcodeVideo(file: File, onProgress?: (progress: number) => void): Promise<Blob> {
+export async function transcodeVideo(
+	file: File,
+	onProgress?: (progress: number) => void,
+	signal?: AbortSignal
+): Promise<Blob> {
 	validateVideoSourceFile(file);
+	if (signal?.aborted) throw createAbortError();
 	onProgress?.(0);
-	const ffmpeg = await getFFmpeg();
+	let ffmpeg: FFmpeg | null = null;
+	const handleAbort = () => terminateFFmpeg(ffmpeg || undefined);
+	signal?.addEventListener("abort", handleAbort, { once: true });
+	if (signal?.aborted) handleAbort();
 	const inputName = `input-${crypto.randomUUID()}.${file.name.split(".").pop() || "video"}`;
 	const outputName = `output-${crypto.randomUUID()}.webm`;
 	/** Limita el progreso expuesto a un porcentaje entero entre 0 y 100. */
-	const handleProgress = ({ progress }: { progress: number }) => onProgress?.(Math.min(100, Math.max(0, Math.round(progress * 100))));
+	const handleProgress = ({ progress }: { progress: number }) => {
+		if (!signal?.aborted) onProgress?.(Math.min(100, Math.max(0, Math.round(progress * 100))));
+	};
 	const ffmpegLogs: string[] = [];
 	/** Conserva solo los últimos mensajes para diagnosticar fallos de conversión. */
 	const handleLog = ({ message }: { message: string }) => {
 		ffmpegLogs.push(message);
 		if (ffmpegLogs.length > 20) ffmpegLogs.shift();
 	};
-	ffmpeg.on("progress", handleProgress);
-	ffmpeg.on("log", handleLog);
 	try {
+		ffmpeg = await getFFmpeg();
+		if (signal?.aborted) throw createAbortError();
+		ffmpeg.on("progress", handleProgress);
+		ffmpeg.on("log", handleLog);
 		await ffmpeg.writeFile(inputName, await fetchFile(file));
 		let result: number;
 		try {
@@ -187,6 +248,7 @@ export async function transcodeVideo(file: File, onProgress?: (progress: number)
 				outputName
 			]);
 		} catch (error) {
+			if (signal?.aborted) throw createAbortError();
 			console.error("Falló la conversión WebM. Salida de FFmpeg:", ffmpegLogs.slice(-8));
 			const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
 				? error.message
@@ -197,14 +259,22 @@ export async function transcodeVideo(file: File, onProgress?: (progress: number)
 			console.error("FFmpeg no pudo convertir el archivo a WebM:", ffmpegLogs.slice(-5));
 			throw new Error("FFmpeg no pudo convertir el archivo a WebM.");
 		}
+		if (signal?.aborted) throw createAbortError();
 		const output = await ffmpeg.readFile(outputName);
+		if (signal?.aborted) throw createAbortError();
 		const videoBytes = typeof output === "string" ? new TextEncoder().encode(output) : Uint8Array.from(output);
 		const video = new Blob([videoBytes.buffer as ArrayBuffer], { type: "video/webm" });
 		validateConvertedVideoSize(video.size);
 		return video;
+	} catch (error) {
+		if (signal?.aborted) throw createAbortError();
+		throw error;
 	} finally {
-		await Promise.all([inputName, outputName].map((name) => ffmpeg.deleteFile(name).catch(() => {})));
-		ffmpeg.off("progress", handleProgress);
-		ffmpeg.off("log", handleLog);
+		signal?.removeEventListener("abort", handleAbort);
+		if (ffmpeg) {
+			await Promise.all([inputName, outputName].map((name) => ffmpeg?.deleteFile(name).catch(() => {})));
+			ffmpeg.off("progress", handleProgress);
+			ffmpeg.off("log", handleLog);
+		}
 	}
 }
