@@ -37,7 +37,6 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .access-visual p { max-width: 440px; margin: 0; padding-left: 18px; border-left: 3px solid var(--silver-blue); font-size: clamp(1rem, 1.5vw, 1.2rem); font-weight: 500; line-height: 1.65; }
 .access-panel { display: grid; place-items: center; padding: 56px 36px; background: linear-gradient(180deg, #fff, #f8fafc); }
 .access-content { width: min(100%, 440px); }
-.eyebrow { margin-bottom: 10px; color: var(--blue); font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .access-content h1 { margin-bottom: 10px; font-size: clamp(1.8rem, 3.2vw, 2.45rem); letter-spacing: -.035em; line-height: 1.18; }
 .muted, .form-footnote, .status { color: var(--muted); }
 .form-stack { display: grid; gap: 17px; margin-top: 30px; }
@@ -107,7 +106,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .notification-list .notification-item.is-unread { padding-left: 8px; }
 .notification-list > .muted, .notification-list > .status { margin: 12px 0 0; font-size: .85rem; }
 .workspace-banner { display: block; width: 100%; max-height: 340px; aspect-ratio: 3.2 / 1; margin: 0 0 30px; border-radius: 14px; background: var(--blue-light); object-fit: cover; }
-.workspace-main > .eyebrow { display: inline-flex; align-items: center; min-height: 28px; padding: 5px 11px; border-radius: 999px; background: var(--blue-light); }
+.workspace-main > .workspace-back { display: inline-flex; align-items: center; margin-bottom: 20px; }
 .workspace-main > h1 { margin-bottom: 30px; color: var(--blue-dark); font-size: clamp(1.8rem, 3vw, 2.35rem); letter-spacing: -.035em; }
 .workspace-main > h1.workspace-heading-with-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .workspace-heading-with-actions > span { min-width: 0; }

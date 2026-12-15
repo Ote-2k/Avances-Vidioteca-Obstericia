@@ -336,6 +336,7 @@ class HistorialEntradaSerializer(serializers.Serializer):
 class ComentarioSerializer(serializers.ModelSerializer):
     """Expone el autor y conserva las respuestas dentro del recurso original."""
 
+    autor_nombre = serializers.CharField(source="autor.get_full_name", read_only=True)
     autor_email = serializers.EmailField(source="autor.email", read_only=True)
     recurso = serializers.PrimaryKeyRelatedField(
         queryset=Recurso.objects.all(),
@@ -352,12 +353,13 @@ class ComentarioSerializer(serializers.ModelSerializer):
             "id",
             "recurso",
             "autor",
+            "autor_nombre",
             "autor_email",
             "text",
             "respuesta_a",
             "created_at",
         )
-        read_only_fields = ("id", "autor", "autor_email", "created_at")
+        read_only_fields = ("id", "autor", "autor_nombre", "autor_email", "created_at")
 
     def validate(self, attrs):
         recurso = attrs.get("recurso", getattr(self.instance, "recurso", None))

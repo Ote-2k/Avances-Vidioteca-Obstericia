@@ -22,10 +22,9 @@ interface CommentThreadProps {
  */
 function displayAuthor(comment: CourseComment, profile: UserProfile): string {
 	const author = comment.author?.trim();
-	if (author && !["usuario", "tú", "tu", "you"].includes(author.toLocaleLowerCase())) return author;
+	if (author && !["usuario", "tú", "tu", "you", "participante"].includes(author.toLocaleLowerCase())) return author;
 	if (comment.authorUid === profile.uid) return profile.displayName;
-	if (comment.authorEmail) return comment.authorEmail.split("@")[0];
-	return comment.authorUid ? `Usuario ${comment.authorUid.slice(-6).toLocaleUpperCase()}` : "Participante";
+	return "Participante";
 }
 
 /**

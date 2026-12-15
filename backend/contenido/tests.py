@@ -417,6 +417,8 @@ class ComentarioAsignaturaApiTests(TestCase):
         self.student = User.objects.create_user(
             email="alumna@example.com",
             password="Clave-segura-123",
+            first_name="Ana",
+            last_name="Ejemplo",
         )
         self.assignment = Asignatura.objects.create(
             title="Obstetricia",
@@ -451,7 +453,9 @@ class ComentarioAsignaturaApiTests(TestCase):
 
         self.assertEqual(comment_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(comment_response.data["autor"], self.student.pk)
+        self.assertEqual(comment_response.data["autor_nombre"], "Ana Ejemplo")
         self.assertEqual(reply_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(reply_response.data["autor_nombre"], "Ana Ejemplo")
         self.assertEqual(
             reply_response.data["respuesta_a"],
             comment_response.data["id"],

@@ -20,6 +20,18 @@ const comments: CourseComment[] = [
 ];
 
 describe("CommentThread", () => {
+	it("muestra el nombre y apellido del autor", () => {
+		render(
+			<CommentThread
+				comments={[{ ...comments[0], author: "Ana Ejemplo" }]}
+				profile={profile}
+				onReply={jest.fn()}
+			/>
+		);
+
+		expect(screen.getByText("Ana Ejemplo")).toBeInTheDocument();
+	});
+
 	it("convierte timestamps del comentario en controles para buscar el video", () => {
 		const onSeek = jest.fn();
 		render(<CommentThread comments={comments} profile={profile} onReply={jest.fn()} onSeek={onSeek} />);

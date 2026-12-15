@@ -103,7 +103,6 @@ export interface CourseComment {
 	id: string;
 	authorUid?: string;
 	author?: string;
-	authorEmail?: string;
 	text: string;
 	createdAt: string;
 	/** ID del comentario padre cuando este elemento es una respuesta. */

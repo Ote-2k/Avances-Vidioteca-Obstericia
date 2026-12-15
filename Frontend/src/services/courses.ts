@@ -82,7 +82,7 @@ interface BackendComentario {
 	recurso?: number;
 	asignatura?: number;
 	autor?: number | null;
-	autor_email?: string;
+	autor_nombre?: string;
 	text: string;
 	respuesta_a?: number | null;
 	created_at: string;
@@ -163,8 +163,7 @@ function mapComment(c: BackendComentario): CourseComment {
 	return {
 		id: String(c.id),
 		authorUid: c.autor ? String(c.autor) : undefined,
-		author: c.autor_email ? c.autor_email.split("@")[0] : "Participante",
-		authorEmail: c.autor_email || "",
+		author: c.autor_nombre?.trim() || "Participante",
 		text: c.text,
 		createdAt: c.created_at,
 		parentId: c.respuesta_a ? String(c.respuesta_a) : undefined

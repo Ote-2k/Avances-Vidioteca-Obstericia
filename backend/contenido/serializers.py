@@ -85,6 +85,7 @@ class ComentarioAsignaturaSerializer(serializers.ModelSerializer):
 
     asignatura = serializers.PrimaryKeyRelatedField(read_only=True)
     autor = serializers.PrimaryKeyRelatedField(read_only=True)
+    autor_nombre = serializers.CharField(source="autor.get_full_name", read_only=True)
     autor_email = serializers.EmailField(source="autor.email", read_only=True)
     respuesta_a = serializers.PrimaryKeyRelatedField(
         queryset=ComentarioAsignatura.objects.all(),
@@ -98,12 +99,13 @@ class ComentarioAsignaturaSerializer(serializers.ModelSerializer):
             "id",
             "asignatura",
             "autor",
+            "autor_nombre",
             "autor_email",
             "text",
             "respuesta_a",
             "created_at",
         )
-        read_only_fields = ("id", "asignatura", "autor", "autor_email", "created_at")
+        read_only_fields = ("id", "asignatura", "autor", "autor_nombre", "autor_email", "created_at")
 
     def validate(self, attrs):
         parent = attrs.get("respuesta_a")

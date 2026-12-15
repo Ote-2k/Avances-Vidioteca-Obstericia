@@ -153,6 +153,8 @@ class RecursoApiTests(TestCase):
         self.student = User.objects.create_user(
             email="alumna-api@example.com",
             password="test-password",
+            first_name="Ana",
+            last_name="Ejemplo",
             role=User.Role.ALUMNO,
         )
         self.assignment = Asignatura.objects.create(
@@ -856,6 +858,7 @@ class RecursoApiTests(TestCase):
 
         self.assertEqual(create_response.status_code, 201)
         self.assertEqual(create_response.data["autor"], self.student.pk)
+        self.assertEqual(create_response.data["autor_nombre"], "Ana Ejemplo")
         self.assertEqual(edit_response.status_code, 403)
 
     def test_student_can_reply_to_persisted_resource_comment(self):

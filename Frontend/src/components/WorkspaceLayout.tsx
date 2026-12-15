@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { StudentNavigationPanel, useStudentNavigation } from "./StudentNavigation";
-import { isTeacherRole, userRoleLabel } from "../types";
+import { isTeacherRole } from "../types";
 import universityLogo from "../../res/branding/logo-institucional/SVG/UCEN LOGO_UCEN2_LOGO.svg";
 
 /**
@@ -18,7 +18,7 @@ export function WorkspaceLayout({ title, titleActions, children, bannerUrl, back
 	const workspaceBody = <div className={`workspace-body${showStudentNavigation ? ` has-student-navigation${panelOpen ? "" : " navigation-collapsed"}` : ""}`}>
 		{showStudentNavigation && <StudentNavigationPanel collapsed={!panelOpen} />}
 		<main className="workspace-main">
-			<p className="eyebrow">{profile ? userRoleLabel(profile.role) : ""}</p>
+			{backHref && backLabel && <Link className="workspace-back button button-quiet" to={backHref}>{backLabel}</Link>}
 			{resolvedBannerUrl && <img className="workspace-banner" src={resolvedBannerUrl} alt={`Banner de ${title}`} />}
 			<h1 className={titleActions ? "workspace-heading-with-actions" : undefined}>{titleActions ? <><span>{title}</span>{titleActions}</> : title}</h1>
 			{children}
@@ -37,7 +37,6 @@ export function WorkspaceLayout({ title, titleActions, children, bannerUrl, back
 						<span className="brand-name"><strong>Videoteca</strong><small>Obstetricia y Puericultura</small></span>
 					</Link>
 				</div>
-				{backHref && backLabel && <Link className="workspace-back button button-quiet" to={backHref}>{backLabel}</Link>}
 				<div className="header-actions">
 					{showIdentity && <span className="identity">{profile?.displayName}</span>}
 					<button className="button button-quiet" onClick={() => void logout()}>Cerrar sesión</button>
