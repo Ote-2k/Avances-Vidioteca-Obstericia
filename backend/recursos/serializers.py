@@ -18,7 +18,11 @@ from .models import (
     Popup,
     Recurso,
 )
-from .file_validation import validate_document_upload, validate_video_upload
+from .file_validation import (
+    validate_document_upload,
+    validate_popup_image_upload,
+    validate_video_upload,
+)
 from .permissions import can_access_assignment, can_access_resource, can_access_unit
 
 
@@ -101,6 +105,7 @@ class PopupSerializer(serializers.ModelSerializer):
     """Representa pop-ups y valida tiempos, posición y material asociado."""
 
     recurso = serializers.PrimaryKeyRelatedField(queryset=Recurso.objects.all())
+    clear_image = serializers.BooleanField(write_only=True, required=False)
     material = serializers.PrimaryKeyRelatedField(
         queryset=Documento.objects.all(),
         required=False,
@@ -119,9 +124,36 @@ class PopupSerializer(serializers.ModelSerializer):
             "dismiss_after",
             "x",
             "y",
+            "image",
+            "clear_image",
             "material",
         )
         read_only_fields = ("id",)
+
+    def validate_image(self, image):
+        try:
+            validate_popup_image_upload(image)
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
+        return image
+
+    def create(self, validated_data):
+        validated_data.pop("clear_image", None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        clear_image = validated_data.pop("clear_image", False)
+        if clear_image:
+            validated_data["image"] = ""
+        old_image_name = instance.image.name
+        old_image_storage = instance.image.storage
+        updated = super().update(instance, validated_data)
+        if clear_image or (
+            "image" in validated_data and old_image_name != updated.image.name
+        ):
+            if old_image_name:
+                old_image_storage.delete(old_image_name)
+        return updated
 
     def get_fields(self):
         fields = super().get_fields()

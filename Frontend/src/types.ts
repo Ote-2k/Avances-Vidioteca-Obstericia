@@ -91,6 +91,7 @@ export interface ResourcePopup {
 	dismissAfter: number | null;
 	x: number;
 	y: number;
+	imageUrl?: string;
 	imageDataUrl?: string;
 	imageName?: string;
 	highlightEnabled?: boolean;

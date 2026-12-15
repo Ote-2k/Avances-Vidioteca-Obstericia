@@ -5,6 +5,7 @@ import zipfile
 
 MAX_DOCUMENT_SIZE = 25 * 1024 * 1024
 MAX_VIDEO_SIZE = 300 * 1024 * 1024
+MAX_POPUP_IMAGE_SIZE = 5 * 1024 * 1024
 
 DOCUMENT_TYPES = {
     "pdf": ("application/pdf",),
@@ -109,6 +110,30 @@ def validate_document_upload(uploaded_file):
         raise ValueError("El tipo del archivo no coincide con su extensión.")
     if not _valid_document_content(uploaded_file, extension):
         raise ValueError("El contenido no corresponde a un archivo válido de ese formato.")
+
+
+def validate_popup_image_upload(uploaded_file):
+    """Acepta fotos PNG, JPEG o WebP de hasta 5 MB con contenido válido."""
+    if uploaded_file.size > MAX_POPUP_IMAGE_SIZE:
+        raise ValueError("La foto supera el límite de 5 MB.")
+
+    extension = uploaded_file.name.rsplit(".", 1)[-1].lower()
+    signatures = {
+        "png": ("image/png", lambda: _read_prefix(uploaded_file, 8).startswith(b"\x89PNG\r\n\x1a\n")),
+        "jpg": ("image/jpeg", lambda: _read_prefix(uploaded_file, 3).startswith(b"\xff\xd8\xff")),
+        "jpeg": ("image/jpeg", lambda: _read_prefix(uploaded_file, 3).startswith(b"\xff\xd8\xff")),
+        "webp": ("image/webp", lambda: _read_prefix(uploaded_file, 12)[8:12] == b"WEBP" and _read_prefix(uploaded_file, 4) == b"RIFF"),
+    }
+    expected = signatures.get(extension)
+    if not expected:
+        raise ValueError("Formato no permitido. Usa PNG, JPEG o WebP.")
+
+    content_type = getattr(uploaded_file, "content_type", "") or ""
+    expected_type, validate_signature = expected
+    if content_type not in ("", "application/octet-stream", expected_type):
+        raise ValueError("El tipo de la foto no coincide con su extensión.")
+    if not validate_signature():
+        raise ValueError("El contenido no corresponde a una foto válida.")
 
 
 def _read_ebml_vint(data, position):

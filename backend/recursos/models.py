@@ -93,6 +93,11 @@ class Popup(models.Model):
     )
     x = models.FloatField("posición horizontal", default=72)
     y = models.FloatField("posición vertical", default=58)
+    image = models.FileField(
+        "foto adjunta",
+        upload_to="popups/%Y/%m/",
+        blank=True,
+    )
     material = models.ForeignKey(
         Documento,
         on_delete=models.CASCADE,

@@ -63,6 +63,7 @@ interface BackendPopup {
 	dismiss_after: number | null;
 	x: number;
 	y: number;
+	image?: string | null;
 	material: number | null;
 }
 
@@ -154,6 +155,10 @@ function mapPopup(item: BackendPopup): ResourcePopup {
 		dismissAfter: item.dismiss_after,
 		x: item.x,
 		y: item.y,
+		...(item.image ? {
+			imageUrl: item.image,
+			imageName: item.image.split("/").pop()?.split("?")[0] || "foto"
+		} : {}),
 		...(item.material === null ? {} : { materialId: String(item.material) })
 	};
 }
@@ -409,24 +414,37 @@ export async function getResource(_assignmentId: string, resourceId: string, rol
 	return { ...resource, popups: unwrapList(popupsRaw).map(mapPopup) };
 }
 
+/** Serializa los campos y adjuntos de un pop-up para la API multipart. */
+function popupFormData(
+	popup: Omit<ResourcePopup, "id">,
+	image?: File,
+	clearImage = false,
+	resourceId?: string
+): FormData {
+	const form = new FormData();
+	if (resourceId) form.append("recurso", resourceId);
+	form.append("title", popup.title);
+	form.append("message", popup.message);
+	form.append("timestamp", String(popup.timestamp));
+	form.append("pause_video", String(popup.pauseVideo));
+	form.append("dismiss_after", popup.dismissAfter === null ? "" : String(popup.dismissAfter));
+	form.append("x", String(popup.x));
+	form.append("y", String(popup.y));
+	form.append("material", popup.materialId || "");
+	if (image) form.append("image", image);
+	if (clearImage) form.append("clear_image", "true");
+	return form;
+}
+
 /** Crea un pop-up y devuelve el objeto con el ID generado por la base de datos. */
 export async function createResourcePopup(
 	resourceId: string,
-	popup: Omit<ResourcePopup, "id">
+	popup: Omit<ResourcePopup, "id">,
+	image?: File
 ): Promise<ResourcePopup> {
 	const created = await apiRequest<BackendPopup>("/api/popups/", {
 		method: "POST",
-		body: JSON.stringify({
-			recurso: Number(resourceId),
-			title: popup.title,
-			message: popup.message,
-			timestamp: popup.timestamp,
-			pause_video: popup.pauseVideo,
-			dismiss_after: popup.dismissAfter,
-			x: popup.x,
-			y: popup.y,
-			material: popup.materialId ? Number(popup.materialId) : null
-		})
+		body: popupFormData(popup, image, false, resourceId)
 	});
 	return mapPopup(created);
 }
@@ -434,20 +452,13 @@ export async function createResourcePopup(
 /** Actualiza un pop-up existente mediante PATCH y devuelve su estado canónico. */
 export async function updateResourcePopup(
 	popupId: string,
-	popup: Omit<ResourcePopup, "id">
+	popup: Omit<ResourcePopup, "id">,
+	image?: File,
+	clearImage = false
 ): Promise<ResourcePopup> {
 	const updated = await apiRequest<BackendPopup>(`/api/popups/${popupId}/`, {
 		method: "PATCH",
-		body: JSON.stringify({
-			title: popup.title,
-			message: popup.message,
-			timestamp: popup.timestamp,
-			pause_video: popup.pauseVideo,
-			dismiss_after: popup.dismissAfter,
-			x: popup.x,
-			y: popup.y,
-			material: popup.materialId ? Number(popup.materialId) : null
-		})
+		body: popupFormData(popup, image, clearImage)
 	});
 	return mapPopup(updated);
 }

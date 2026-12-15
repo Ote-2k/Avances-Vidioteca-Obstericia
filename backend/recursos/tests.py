@@ -608,7 +608,7 @@ class RecursoApiTests(TestCase):
                 "pause_video": False,
                 "dismiss_after": 5,
             },
-            format="json",
+            format="multipart",
         )
         interruptive_response = self.client.post(
             popup_url,
@@ -618,14 +618,82 @@ class RecursoApiTests(TestCase):
                 "message": "Pausa para revisar",
                 "timestamp": 20,
                 "pause_video": True,
+                "dismiss_after": "",
             },
-            format="json",
+            format="multipart",
         )
 
         self.assertEqual(passive_response.status_code, 201)
         self.assertEqual(passive_response.data["dismiss_after"], 5)
         self.assertEqual(interruptive_response.status_code, 201)
         self.assertIsNone(interruptive_response.data["dismiss_after"])
+
+    def test_professor_can_attach_and_remove_a_popup_image(self):
+        self.client.force_authenticate(self.professor)
+        popup_url = reverse("popup-list")
+        image_content = b"\x89PNG\r\n\x1a\n" + b"test-image"
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    popup_url,
+                    {
+                        "recurso": self.resource.pk,
+                        "title": "Aviso con foto",
+                        "message": "Revisa la imagen",
+                        "timestamp": 10,
+                        "pause_video": False,
+                        "dismiss_after": 5,
+                        "x": 100,
+                        "y": 50,
+                        "image": SimpleUploadedFile(
+                            "aviso.png",
+                            image_content,
+                            content_type="image/png",
+                        ),
+                    },
+                    format="multipart",
+                )
+
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertIn("/media/popups/", response.data["image"])
+                popup = Popup.objects.get(pk=response.data["id"])
+                self.assertEqual((popup.x, popup.y), (100, 50))
+
+                clear_response = self.client.patch(
+                    reverse("popup-detail", kwargs={"pk": popup.pk}),
+                    {"clear_image": "true"},
+                    format="multipart",
+                )
+
+                self.assertEqual(clear_response.status_code, 200, clear_response.data)
+                popup.refresh_from_db()
+                self.assertFalse(popup.image)
+                self.assertIsNone(clear_response.data["image"])
+
+    def test_popup_rejects_an_invalid_image_upload(self):
+        self.client.force_authenticate(self.professor)
+
+        response = self.client.post(
+            reverse("popup-list"),
+            {
+                "recurso": self.resource.pk,
+                "title": "Aviso",
+                "message": "Foto inválida",
+                "timestamp": 10,
+                "pause_video": False,
+                "dismiss_after": 5,
+                "image": SimpleUploadedFile(
+                    "aviso.png",
+                    b"not a png",
+                    content_type="image/png",
+                ),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("image", response.data)
 
     def test_student_lists_only_popups_for_visible_resources(self):
         visible_popup = Popup.objects.create(

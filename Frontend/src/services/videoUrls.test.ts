@@ -1,19 +1,29 @@
-import { toEmbedUrl } from "./videoUrls";
+import { getVideoEmbedProvider, getYouTubeVideoId, toEmbedUrl } from "./videoUrls";
 
 describe("toEmbedUrl", () => {
 	it("converts YouTube watch URLs to embed URLs and preserves start time", () => {
 		expect(toEmbedUrl("https://www.youtube.com/watch?v=video123", 12.8))
 			.toBe("https://www.youtube.com/embed/video123?start=12");
+		expect(getVideoEmbedProvider("https://youtu.be/video123")).toBe("youtube");
+	});
+
+	it("returns no provider for invalid URLs", () => {
+		expect(getYouTubeVideoId("not a URL")).toBe("");
+		expect(getVideoEmbedProvider("not a URL")).toBeNull();
 	});
 
 	it("converts shared Google Drive file URLs to preview URLs", () => {
-		expect(toEmbedUrl("https://drive.google.com/file/d/file_123-abc/view?usp=sharing"))
+		const sharedUrl = "https://drive.google.com/file/d/file_123-abc/view?usp=sharing";
+		expect(toEmbedUrl(sharedUrl))
 			.toBe("https://drive.google.com/file/d/file_123-abc/preview");
+		expect(getVideoEmbedProvider(sharedUrl)).toBe("drive");
 	});
 
 	it("converts Google Drive open links that carry the file ID as a query parameter", () => {
-		expect(toEmbedUrl("https://drive.google.com/open?id=file_123-abc"))
+		const sharedUrl = "https://drive.google.com/open?id=file_123-abc";
+		expect(toEmbedUrl(sharedUrl))
 			.toBe("https://drive.google.com/file/d/file_123-abc/preview");
+		expect(getVideoEmbedProvider(sharedUrl)).toBe("drive");
 	});
 
 	it("leaves non-file Drive links unchanged", () => {

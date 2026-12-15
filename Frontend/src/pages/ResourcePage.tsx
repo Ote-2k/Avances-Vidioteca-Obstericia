@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { CommentThread } from "../components/CommentThread";
 import { CustomVideoPlayer } from "../components/CustomVideoPlayer";
+import { EmbeddedVideoPlayer, type EmbeddedVideoPlayerHandle } from "../components/EmbeddedVideoPlayer";
 import { MaterialDocumentIcon, MaterialLink, ResourceDescription, isPdfMaterial } from "../components/MaterialLink";
 import { FavoriteButton, useStudentNavigation } from "../components/StudentNavigation";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
@@ -11,8 +12,30 @@ import { validateDocumentFile, validateVideoSourceFile } from "../services/fileV
 import { resourceNavigationItem } from "../services/studentNavigation";
 import { generateVideoThumbnail, transcodeVideo } from "../services/videoProcessing";
 import { findDescriptionTimestamps } from "../services/videoTimestamps";
-import { toEmbedUrl } from "../services/videoUrls";
+import { getVideoEmbedProvider } from "../services/videoUrls";
 import { isTeacherRole, type CourseComment, type ResourceMaterial, type ResourcePopup, type ResourceSummary } from "../types";
+
+type PopupPosition = "right" | "left" | "top" | "bottom";
+const MAX_POPUP_IMAGE_SIZE = 5 * 1024 * 1024;
+const POPUP_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+const POPUP_POSITION_COORDINATES: Record<PopupPosition, { x: number; y: number }> = {
+	right: { x: 100, y: 50 },
+	left: { x: 0, y: 50 },
+	top: { x: 50, y: 0 },
+	bottom: { x: 50, y: 100 }
+};
+
+function popupPositionFromCoordinates(x: number, y: number): PopupPosition {
+	return (Object.entries(POPUP_POSITION_COORDINATES) as [PopupPosition, { x: number; y: number }][])
+		.sort((first, second) =>
+			Math.hypot(first[1].x - x, first[1].y - y) - Math.hypot(second[1].x - x, second[1].y - y)
+		)[0][0];
+}
+
+function popupPositionFromForm(value: FormDataEntryValue | null): PopupPosition {
+	return value === "left" || value === "top" || value === "bottom" ? value : "right";
+}
 
 /** Reproductor y editor de recurso, con comentarios, materiales y pop-ups temporizados. */
 export function ResourcePage() {
@@ -72,8 +95,11 @@ export function ResourcePage() {
 	const [popupBusy, setPopupBusy] = useState(false);
 	const [popupStatus, setPopupStatus] = useState<{ type: "error"; message: string } | null>(null);
 	const [popupPreviewDraft, setPopupPreviewDraft] = useState<ResourcePopup | null>(null);
+	const popupImageFileRef = useRef<File | null>(null);
+	const popupImageRemovedRef = useRef(false);
+	const popupFormRef = useRef<HTMLFormElement | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
-	const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
+	const embeddedVideoRef = useRef<EmbeddedVideoPlayerHandle | null>(null);
 	const shareDialogRef = useRef<HTMLDialogElement | null>(null);
 	const isTeacher = isTeacherRole(profile?.role);
 	const isStudent = profile?.role === "alumno";
@@ -459,10 +485,14 @@ export function ResourcePage() {
 		if (popupFormOpen && editingPopupId === null) {
 			setPopupFormOpen(false);
 			setPopupPreviewDraft(null);
+			popupImageFileRef.current = null;
+			popupImageRemovedRef.current = false;
 			return;
 		}
 		setEditingPopupId(null);
 		setPopupType("passive");
+		popupImageFileRef.current = null;
+		popupImageRemovedRef.current = false;
 		setPopupPreviewDraft({ id: "popup-preview", title: "", message: "", timestamp: 0, pauseVideo: false, dismissAfter: 5, x: 72, y: 58 });
 		setPopupFormOpen(true);
 	}
@@ -472,6 +502,8 @@ export function ResourcePage() {
 		setPopupStatus(null);
 		setEditingPopupId(popup.id);
 		setPopupType(popup.pauseVideo ? "interruptive" : "passive");
+		popupImageFileRef.current = null;
+		popupImageRemovedRef.current = false;
 		setPopupPreviewDraft({ ...popup });
 		setPopupFormOpen(true);
 	}
@@ -483,11 +515,56 @@ export function ResourcePage() {
 		setPopupType("passive");
 		setPopupStatus(null);
 		setPopupPreviewDraft(null);
+		popupImageFileRef.current = null;
+		popupImageRemovedRef.current = false;
 	}
 
 	/** Mantiene una vista previa local; la persistencia ocurre al enviar el formulario. */
 	function handlePopupPreviewChange(event: FormEvent<HTMLFormElement>) {
-		const form = new FormData(event.currentTarget);
+		const formElement = event.currentTarget;
+		const imageInput = formElement.querySelector<HTMLInputElement>('input[name="image"]');
+		const selectedImage = imageInput?.files?.[0];
+		if (event.target === imageInput && selectedImage?.size) {
+			popupImageRemovedRef.current = false;
+		}
+		const form = new FormData(formElement);
+		const imageFile = selectedImage && selectedImage.size > 0 ? selectedImage : null;
+		if (imageFile && imageFile !== popupImageFileRef.current) {
+			popupImageFileRef.current = imageFile;
+			const validType = !imageFile.type || POPUP_IMAGE_TYPES.includes(imageFile.type);
+			if (imageFile.size > MAX_POPUP_IMAGE_SIZE || !validType) {
+				setPopupStatus({
+					type: "error",
+					message: "La foto debe ser PNG, JPEG o WebP y no superar los 5 MB."
+				});
+			} else {
+				setPopupStatus(null);
+				const reader = new FileReader();
+				reader.onload = () => {
+					if (popupImageFileRef.current !== imageFile) return;
+					const imageDataUrl = reader.result;
+					if (typeof imageDataUrl !== "string") {
+						setPopupStatus({ type: "error", message: "No se pudo leer la foto seleccionada." });
+						return;
+					}
+					setPopupPreviewDraft((current) => current
+						? { ...current, imageDataUrl, imageName: imageFile.name }
+						: current);
+				};
+				reader.onerror = () => {
+					if (popupImageFileRef.current === imageFile) {
+						setPopupStatus({ type: "error", message: "No se pudo leer la foto seleccionada." });
+					}
+				};
+				reader.readAsDataURL(imageFile);
+			}
+		}
+		const clearImage = popupImageRemovedRef.current && !imageFile;
+		if (clearImage) {
+			popupImageFileRef.current = null;
+		}
+		const position = popupPositionFromForm(form.get("position"));
+		const coordinates = POPUP_POSITION_COORDINATES[position];
 		setPopupPreviewDraft((current) => {
 			if (!current) return current;
 			const title = String(form.get("title") || "");
@@ -496,18 +573,44 @@ export function ResourcePage() {
 			const timestamp = Number(timestampValue);
 			const dismissAfterValue = String(form.get("dismissAfter") || "");
 			const dismissAfter = Number(dismissAfterValue);
-			const pauseVideo = form.get("popupType") === "interruptive";
+			const popupVideoSource = videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || resource?.videoUrl || "";
+			const pauseVideo = getVideoEmbedProvider(popupVideoSource) !== "drive" && form.get("popupType") === "interruptive";
 			const next: ResourcePopup = {
 				...current,
 				title,
 				message,
 				timestamp: timestampValue && Number.isFinite(timestamp) ? timestamp : current.timestamp,
 				pauseVideo,
-				dismissAfter: pauseVideo ? null : dismissAfterValue && Number.isFinite(dismissAfter) ? dismissAfter : current.dismissAfter
+				dismissAfter: pauseVideo ? null : dismissAfterValue && Number.isFinite(dismissAfter) ? dismissAfter : current.dismissAfter,
+				...coordinates
 			};
+			if (clearImage) {
+				delete next.imageUrl;
+				delete next.imageDataUrl;
+				delete next.imageName;
+			} else if (!imageFile && popupBeingEdited?.imageUrl && !current.imageUrl && !current.imageDataUrl) {
+				next.imageUrl = popupBeingEdited.imageUrl;
+				next.imageName = popupBeingEdited.imageName;
+			}
 			const materialId = String(form.get("materialId") || "").trim();
 			if (materialId) next.materialId = materialId;
 			else delete next.materialId;
+			return next;
+		});
+	}
+
+	/** Quita la imagen del borrador y marca la eliminación del archivo persistido. */
+	function removePopupImage() {
+		const imageInput = popupFormRef.current?.querySelector<HTMLInputElement>('input[name="image"]');
+		if (imageInput) imageInput.value = "";
+		popupImageFileRef.current = null;
+		popupImageRemovedRef.current = true;
+		setPopupPreviewDraft((current) => {
+			if (!current) return current;
+			const next = { ...current };
+			delete next.imageUrl;
+			delete next.imageDataUrl;
+			delete next.imageName;
 			return next;
 		});
 	}
@@ -527,7 +630,13 @@ export function ResourcePage() {
 		const message = String(form.get("message") || "").trim();
 		const timestampValue = String(form.get("timestamp") || "").trim();
 		const timestamp = Number(timestampValue);
-		const pauseVideo = form.get("popupType") === "interruptive";
+		const position = popupPositionFromForm(form.get("position"));
+		const coordinates = POPUP_POSITION_COORDINATES[position];
+		const imageValue = form.get("image");
+		const image = imageValue instanceof File && imageValue.size > 0 ? imageValue : undefined;
+		const clearImage = popupImageRemovedRef.current && !image;
+		const popupVideoSource = videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || resource?.videoUrl || "";
+		const pauseVideo = getVideoEmbedProvider(popupVideoSource) !== "drive" && form.get("popupType") === "interruptive";
 		const materialId = String(form.get("materialId") || "").trim();
 		const dismissAfterValue = String(form.get("dismissAfter") || "5").trim();
 		const dismissAfter = Number(dismissAfterValue);
@@ -566,16 +675,15 @@ export function ResourcePage() {
 			timestamp,
 			pauseVideo,
 			dismissAfter: pauseVideo ? null : dismissAfter,
-			x: existingPopup?.x ?? 72,
-			y: existingPopup?.y ?? 58
+			...coordinates
 		};
 		if (materialId) popup.materialId = materialId;
 		else delete popup.materialId;
 		setPopupBusy(true);
 		try {
 			const savedPopup = existingPopup
-				? await updateResourcePopup(existingPopup.id, popup)
-				: await createResourcePopup(resourceId, popup);
+				? await updateResourcePopup(existingPopup.id, popup, image, clearImage)
+				: await createResourcePopup(resourceId, popup, image);
 			const popups = existingPopup
 				? resource.popups.map((item) => item.id === existingPopup.id ? savedPopup : item)
 				: [...resource.popups, savedPopup];
@@ -584,6 +692,8 @@ export function ResourcePage() {
 			setPopupType("passive");
 			setPopupFormOpen(false);
 			setEditingPopupId(null);
+			popupImageFileRef.current = null;
+			popupImageRemovedRef.current = false;
 			setPopupStatus(null);
 			setPopupPreviewDraft(null);
 			setRecentlyCreated({ type: "popup", id: savedPopup.id });
@@ -616,11 +726,15 @@ export function ResourcePage() {
 		const popup = resource?.popups.find((item) => item.id === popupId);
 		setDismissedPopups((current) => new Set(current).add(popupId));
 		setActivePopupId((current) => current === popupId ? null : current);
-		if (popup?.pauseVideo) {
-			void videoRef.current?.play().catch((error: unknown) => {
-				console.error("No se pudo reanudar el video:", error);
-				setStatus("No se pudo reanudar el video.");
-			});
+		if (popup?.pauseVideo && !isDriveEmbed) {
+			if (videoRef.current) {
+				void videoRef.current.play().catch((error: unknown) => {
+					console.error("No se pudo reanudar el video:", error);
+					setStatus("No se pudo reanudar el video.");
+				});
+			} else {
+				embeddedVideoRef.current?.play();
+			}
 		}
 	}
 	/** Pausa el video y lleva la atención al material asociado al pop-up. */
@@ -628,6 +742,7 @@ export function ResourcePage() {
 		const material = resource?.materials.find((item) => item.id === materialId);
 		if (!material) return;
 		videoRef.current?.pause();
+		embeddedVideoRef.current?.pause();
 		setRecentlyCreated({ type: "material", id: material.id });
 	}
 	/** Busca un segundo respetando los límites de recorte y el tipo de reproductor. */
@@ -649,12 +764,10 @@ export function ResourcePage() {
 			video.scrollIntoView({ behavior: "smooth", block: "center" });
 			return;
 		}
-		const frame = videoFrameRef.current;
-		if (frame) {
-			const embedUrl = new URL(frame.src);
-			embedUrl.searchParams.set("start", String(target));
-			frame.src = embedUrl.toString();
-			frame.scrollIntoView({ behavior: "smooth", block: "center" });
+		if (embeddedVideoRef.current) {
+			isSeekingVideoRef.current = true;
+			embeddedVideoRef.current.seekTo(target);
+			embeddedVideoRef.current.scrollIntoView();
 		}
 	}
 	/** Inicializa duración y posición usando el recorte o el timestamp compartido. */
@@ -724,6 +837,13 @@ export function ResourcePage() {
 	/** Detecta cruces de pop-ups, reinicios al retroceder y límites de recorte. */
 	function handleVideoTimeUpdate(video: HTMLVideoElement) {
 		const currentTime = video.currentTime;
+		handlePlaybackTimeUpdate(currentTime, !video.paused);
+		if (!editMode && resource?.trimEnd != null && video.currentTime >= resource.trimEnd) {
+			video.currentTime = resource.trimEnd;
+			video.pause();
+		}
+	}
+	function handlePlaybackTimeUpdate(currentTime: number, isPlaying: boolean) {
 		if (isSeekingVideoRef.current) {
 			return;
 		}
@@ -742,21 +862,18 @@ export function ResourcePage() {
 			});
 			const active = resource?.popups.find((popup) => popup.id === activePopupId);
 			if (active && active.timestamp > currentTime) setActivePopupId(null);
-		} else if (!editMode && !video.paused && !activePopupId && currentTime >= previousTime) {
+		} else if (!editMode && isPlaying && !activePopupId && currentTime >= previousTime) {
 			const crossedPopup = resource?.popups
 				.filter((popup) => !dismissedPopups.has(popup.id) && popup.timestamp >= previousTime - 0.02 && popup.timestamp <= currentTime + 0.02)
 				.sort((first, second) => first.timestamp - second.timestamp)[0];
 			if (crossedPopup) setActivePopupId(crossedPopup.id);
 		}
-		if (!editMode && resource?.trimEnd != null && video.currentTime >= resource.trimEnd) {
-			video.currentTime = resource.trimEnd;
-			video.pause();
-			return;
-		}
 	}
 	/** Sincroniza el tiempo tras una búsqueda y rearma pop-ups al volver atrás. */
 	function handleVideoSeeked(video: HTMLVideoElement, wasReversing = false) {
-		const currentTime = video.currentTime;
+		handlePlaybackSeeked(video.currentTime, wasReversing);
+	}
+	function handlePlaybackSeeked(currentTime: number, wasReversing = false) {
 		const previousTime = playbackTimeRef.current;
 		isSeekingVideoRef.current = false;
 		playbackTimeRef.current = currentTime;
@@ -780,10 +897,12 @@ export function ResourcePage() {
 	const currentVideoSrc = editMode
 		? videoSource === "url" ? videoUrlInput : selectedVideoPreviewUrl || (resource?.videoIsFile ? videoUrl : "")
 		: videoUrl || resource?.videoUrl || "";
+	const videoEmbedProvider = currentVideoSrc ? getVideoEmbedProvider(currentVideoSrc) : null;
+	const isDriveEmbed = videoEmbedProvider === "drive";
 	const shareTimeValue = new URLSearchParams(location.search).get("t");
 	const sharedVideoTime = shareTimeValue !== null && Number.isFinite(Number(shareTimeValue)) && Number(shareTimeValue) >= 0 ? Number(shareTimeValue) : undefined;
-	const currentVideoIsEmbed = !!currentVideoSrc && toEmbedUrl(currentVideoSrc) !== currentVideoSrc;
-	const canEditPopups = canManageContent && editMode && !currentVideoIsEmbed;
+	const currentVideoIsEmbed = videoEmbedProvider !== null;
+	const canEditPopups = canManageContent && editMode;
 	const trimSelection = activeVideoEditor === "duration" ? {
 		start: Number(trimStartInput) || 0,
 		end: trimEndInput ? Number(trimEndInput) : videoDuration,
@@ -793,28 +912,34 @@ export function ResourcePage() {
 	const popupPreview = editMode && activeVideoEditor === "popups" && popupFormOpen ? popupPreviewDraft : null;
 	const displayedPopup = popupPreview || activePopup;
 	const popupMaterial = displayedPopup && resource ? resource.materials.find((material) => material.id === displayedPopup.materialId) : undefined;
-	const popupOverlay = displayedPopup && resource ? <aside className={`video-popup${popupPreview ? " is-preview" : ""}`} style={{ left: `${displayedPopup.x}%`, top: `${displayedPopup.y}%` }}>
+	const displayedPopupPosition = displayedPopup ? popupPositionFromCoordinates(displayedPopup.x, displayedPopup.y) : "right";
+	const displayedPopupIsInterruptive = Boolean(displayedPopup?.pauseVideo && !isDriveEmbed);
+	const popupOverlay = displayedPopup && resource ? <aside className={`video-popup position-${displayedPopupPosition}${popupPreview ? " is-preview" : ""}`}>
 		{popupPreview && <span className="video-popup-preview-label">Vista previa</span>}
 		<strong>{displayedPopup.title || "Título del pop-up"}</strong>
 		<p>{displayedPopup.message || "Mensaje del pop-up"}</p>
-		{displayedPopup.imageDataUrl && <img src={displayedPopup.imageDataUrl} alt="" />}
+		{(displayedPopup.imageDataUrl || displayedPopup.imageUrl) && <img src={displayedPopup.imageDataUrl || displayedPopup.imageUrl} alt={displayedPopup.imageName || ""} />}
 		{popupMaterial && <button className="video-popup-material-link" type="button" disabled={Boolean(popupPreview)} onClick={() => openPopupMaterial(popupMaterial.id)}><MaterialDocumentIcon />{popupMaterial.title}</button>}
 		{popupPreview
-			? <button className={displayedPopup.pauseVideo ? "button button-primary" : "button button-quiet"} type="button" disabled>{displayedPopup.pauseVideo ? "Continuar video" : "Cerrar"}</button>
-			: displayedPopup.pauseVideo
+			? <button className={displayedPopupIsInterruptive ? "button button-primary" : "button button-quiet"} type="button" disabled>{displayedPopupIsInterruptive ? "Continuar video" : "Cerrar"}</button>
+			: displayedPopupIsInterruptive
 				? <button className="button button-primary" type="button" onClick={() => dismissPopup(displayedPopup.id)}>Continuar video</button>
 				: <button className="button button-quiet" type="button" onClick={() => dismissPopup(displayedPopup.id)}>Cerrar</button>}
 	</aside> : null;
-	useEffect(() => { if (activePopup?.pauseVideo) videoRef.current?.pause(); }, [activePopup?.id]);
 	useEffect(() => {
-		if (!activePopup || activePopup.pauseVideo) return;
+		if (!activePopup?.pauseVideo || isDriveEmbed) return;
+		videoRef.current?.pause();
+		embeddedVideoRef.current?.pause();
+	}, [activePopup?.id, isDriveEmbed]);
+	useEffect(() => {
+		if (!activePopup || (activePopup.pauseVideo && !isDriveEmbed)) return;
 		const popupId = activePopup.id;
 		const timeout = window.setTimeout(() => {
 			setDismissedPopups((current) => new Set(current).add(popupId));
 			setActivePopupId((current) => current === popupId ? null : current);
 		}, Math.max(1, activePopup.dismissAfter ?? 5) * 1000);
 		return () => window.clearTimeout(timeout);
-	}, [activePopup?.id, activePopup?.pauseVideo, activePopup?.dismissAfter]);
+	}, [activePopup?.id, activePopup?.pauseVideo, activePopup?.dismissAfter, isDriveEmbed]);
 	return <WorkspaceLayout title={canManageContent && editMode
 		? <span className="resource-title-row"><input className="resource-title-field" form="resource-edit-form" name="title" value={titleInput} aria-label="Nombre del recurso" required onChange={(event) => setTitleInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape") setTitleInput(resource?.title || ""); }} /><select className="resource-visibility-select" form="resource-edit-form" name="visibility" aria-label="Visibilidad del recurso" value={isHiddenInput ? "hidden" : "visible"} onChange={(event) => setIsHiddenInput(event.target.value === "hidden")}><option value="visible">Visible para todos</option><option value="hidden">Oculto para alumnos</option></select></span>
 		: resource?.title || (resource?.isDraft ? "Nuevo recurso" : "Recurso")} backHref={!editMode ? `/profesor/asignaturas/${assignmentId}` : undefined} backLabel={!editMode ? "← Asignatura" : undefined}>
@@ -856,7 +981,16 @@ export function ResourcePage() {
 					{thumbnailStatus && <p className="status" role="status">{thumbnailStatus}</p>}
 				</div>
 				{currentVideoSrc ? currentVideoIsEmbed
-					? <iframe ref={videoFrameRef} className="resource-player" src={toEmbedUrl(currentVideoSrc)} title={resource.title} allowFullScreen />
+					? <EmbeddedVideoPlayer
+						key={currentVideoSrc}
+						ref={embeddedVideoRef}
+						source={currentVideoSrc}
+						title={resource.title}
+						overlay={popupOverlay}
+						onTimeUpdate={handlePlaybackTimeUpdate}
+						onSeeked={handlePlaybackSeeked}
+						onDurationChange={setVideoDuration}
+					/>
 					: <CustomVideoPlayer key={currentVideoSrc} source={currentVideoSrc} poster={videoThumbnailPreview || resource.thumbnailUrl || undefined} minimumTime={0} shouldPause={Boolean(activePopup?.pauseVideo)} videoRef={videoRef} onLoadedMetadata={handleVideoLoadedMetadata} onTimeUpdate={handleVideoTimeUpdate} onSeeking={handleVideoSeeking} onSeeked={handleVideoSeeked} trimSelection={trimSelection}>{popupOverlay}</CustomVideoPlayer>
 					: <p className="status">Selecciona un video para ver la vista previa.</p>}
 				{currentVideoSrc && <details className="video-edit-menu">
@@ -875,7 +1009,7 @@ export function ResourcePage() {
 							{!popupFormOpen && <>
 								{resource.popups.length > 0
 									? <div className="popup-list">{resource.popups.map((popup) => <article id={`popup-row-${popup.id}`} className={`management-row${recentlyCreated?.type === "popup" && recentlyCreated.id === popup.id ? " recently-created" : ""}`} key={popup.id}>
-										<span><strong>{popup.title}</strong><small>{popup.timestamp}s · {popup.pauseVideo ? "Interruptivo" : `No interruptivo · cierra en ${popup.dismissAfter ?? 5}s`}</small></span>
+										<span><strong>{popup.title}</strong><small>{popup.timestamp}s · {popup.pauseVideo && !isDriveEmbed ? "Interruptivo" : `No interruptivo · cierra en ${popup.dismissAfter ?? 5}s`}</small></span>
 										<div>
 											<button className="button button-quiet" type="button" disabled={popupBusy} onClick={() => openPopupForEditing(popup)}>Editar</button>
 											<button className="button button-danger" type="button" disabled={popupBusy} onClick={() => void removePopup(popup.id)}>Eliminar</button>
@@ -884,17 +1018,39 @@ export function ResourcePage() {
 									: <p className="muted">Todavía no hay pop-ups para este recurso.</p>}
 								<button className="button button-quiet" type="button" disabled={popupBusy} onClick={toggleNewPopupForm}><span aria-hidden="true">+</span> Crear pop-up</button>
 							</>}
-							{popupFormOpen && <form className="popup-form" key={editingPopupId || "new-popup"} noValidate onChange={handlePopupPreviewChange} onSubmit={addPopup}>
+							{popupFormOpen && <form ref={popupFormRef} className="popup-form" key={editingPopupId || "new-popup"} noValidate onChange={handlePopupPreviewChange} onSubmit={addPopup}>
 								<input name="title" placeholder="Título" defaultValue={popupBeingEdited?.title ?? ""} required />
 								<input name="timestamp" type="number" min="0" step="0.1" placeholder="Segundo del video" defaultValue={popupBeingEdited?.timestamp ?? ""} required />
 								<textarea name="message" placeholder="Mensaje" rows={2} defaultValue={popupBeingEdited?.message ?? ""} required />
-								<select name="materialId" defaultValue={popupBeingEdited?.materialId ?? ""}><option value="">Sin documento (opcional)</option>{resource.materials.map((material) => <option key={material.id} value={material.id}>{material.title}</option>)}</select>
+								<label className="popup-position-field">Posición en pantalla
+									<select name="position" defaultValue={popupBeingEdited ? popupPositionFromCoordinates(popupBeingEdited.x, popupBeingEdited.y) : "right"}>
+										<option value="right">Full derecha</option>
+										<option value="left">Full izquierda</option>
+										<option value="top">Arriba</option>
+										<option value="bottom">Abajo</option>
+									</select>
+								</label>
+								<label className="popup-image-field">Foto (opcional)
+									<input name="image" type="file" accept="image/png,image/jpeg,image/webp" />
+								</label>
+								{(popupPreviewDraft?.imageDataUrl || popupPreviewDraft?.imageUrl || popupBeingEdited?.imageUrl) && <div className="popup-image-preview">
+									<img src={popupPreviewDraft?.imageDataUrl || popupPreviewDraft?.imageUrl || popupBeingEdited?.imageUrl} alt={popupPreviewDraft?.imageName || "Vista previa de la foto"} />
+									<button className="popup-image-remove" type="button" aria-label="Quitar foto adjunta" title="Quitar foto" onClick={removePopupImage}>×</button>
+								</div>}
+								<label className="popup-material-field">Documento adjunto al recurso (opcional)
+									<select name="materialId" defaultValue={popupBeingEdited?.materialId ?? ""}>
+										<option value="">Sin documento asociado</option>
+										{resource.materials.map((material) => <option key={material.id} value={material.id}>{material.title}</option>)}
+									</select>
+									<small>Selecciona uno de los documentos adjuntos a este recurso.</small>
+								</label>
 								<fieldset className="popup-type-options">
 									<legend>Tipo de pop-up</legend>
-									<label><input type="radio" name="popupType" value="passive" checked={popupType === "passive"} onChange={() => setPopupType("passive")} />No interruptivo: no pausa y se cierra tras el tiempo elegido; el alumno también puede cerrarlo antes.</label>
-									<label><input type="radio" name="popupType" value="interruptive" checked={popupType === "interruptive"} onChange={() => setPopupType("interruptive")} />Interruptivo: pausa el video hasta que el alumno elija continuar.</label>
+									{isDriveEmbed && <p className="drive-popup-notice">Drive no permite controlar las pausas de forma fiable. Estos pop-ups usarán el reloj manual aproximado y se cerrarán automáticamente.</p>}
+									<label><input type="radio" name="popupType" value="passive" checked={isDriveEmbed || popupType === "passive"} onChange={() => setPopupType("passive")} />No interruptivo: no pausa y se cierra tras el tiempo elegido; el alumno también puede cerrarlo antes.</label>
+									<label><input type="radio" name="popupType" value="interruptive" checked={!isDriveEmbed && popupType === "interruptive"} disabled={isDriveEmbed} onChange={() => setPopupType("interruptive")} />Interruptivo: pausa el video hasta que el alumno elija continuar.</label>
 								</fieldset>
-								{popupType === "passive" && <div className="popup-autoclose-field"><label htmlFor="popup-dismiss-after">Cerrar automáticamente después de (segundos)</label><input id="popup-dismiss-after" name="dismissAfter" type="number" min="1" max="60" defaultValue={popupBeingEdited?.dismissAfter ?? 5} /></div>}
+								{(isDriveEmbed || popupType === "passive") && <div className="popup-autoclose-field"><label htmlFor="popup-dismiss-after">Cerrar automáticamente después de (segundos)</label><input id="popup-dismiss-after" name="dismissAfter" type="number" min="1" max="60" defaultValue={popupBeingEdited?.dismissAfter ?? 5} /></div>}
 								<div className="popup-form-actions">
 									<button className="button button-quiet" type="submit" disabled={popupBusy}>{popupBusy ? "Guardando..." : editingPopupId ? "Guardar cambios" : "Agregar pop-up"}</button>
 									<button className="button button-quiet" type="button" onClick={closePopupForm} disabled={popupBusy}>Cancelar</button>
@@ -906,7 +1062,17 @@ export function ResourcePage() {
 				<form id="resource-edit-form" className="resource-edit-form" onSubmit={(event) => { event.preventDefault(); void save(); }} />
 			</section> : <>
 				{currentVideoSrc && (currentVideoIsEmbed
-					? <iframe ref={videoFrameRef} className="resource-player" src={toEmbedUrl(currentVideoSrc, sharedVideoTime)} title={resource.title} allowFullScreen />
+					? <EmbeddedVideoPlayer
+						key={currentVideoSrc}
+						ref={embeddedVideoRef}
+						source={currentVideoSrc}
+						title={resource.title}
+						initialTime={videoEmbedProvider === "youtube" ? (sharedVideoTime ?? resource.trimStart ?? 0) : 0}
+						overlay={popupOverlay}
+						onTimeUpdate={handlePlaybackTimeUpdate}
+						onSeeked={handlePlaybackSeeked}
+						onDurationChange={setVideoDuration}
+					/>
 					: <CustomVideoPlayer key={currentVideoSrc} source={currentVideoSrc} poster={resource.thumbnailUrl || undefined} minimumTime={resource.trimStart || 0} maximumTime={resource.trimEnd || undefined} shouldPause={Boolean(activePopup?.pauseVideo)} videoRef={videoRef} onLoadedMetadata={handleVideoLoadedMetadata} onTimeUpdate={handleVideoTimeUpdate} onSeeking={handleVideoSeeking} onSeeked={handleVideoSeeked}>{popupOverlay}</CustomVideoPlayer>)}
 				{resource.description && <ResourceDescription description={resource.description} materials={resource.materials} onSeek={seekToVideo} />}
 			</>}
@@ -940,7 +1106,7 @@ export function ResourcePage() {
 					<button className="button button-quiet" type="button" onClick={() => { setMaterialFormOpen(false); setMaterialSource("file"); setMaterialFileIsPdf(false); setMaterialUrlInput(""); }}>Cancelar</button>
 				</form>}
 			</section>}
-			{canManageContent && !editMode && resource.materials.length > 0 && !currentVideoIsEmbed && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span></article>)}</section>}
+			{canManageContent && !editMode && resource.materials.length > 0 && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}><span>{popup.timestamp}s · {popup.title}</span></article>)}</section>}
 			{!(canManageContent && editMode) && <section className="comments-section"><h2>Comentarios</h2>{profile && <CommentThread comments={comments} profile={profile} onReply={replyToResourceComment} onSeek={seekToVideo} />}<form className="inline-form" onSubmit={addComment}><input aria-label="Escribe un comentario" placeholder="Escribe un comentario" value={commentText} onChange={(event) => setCommentText(event.target.value)} required /><button className="button button-primary">Comentar</button></form></section>}
 			{canManageContent && editMode && saveError && <p className="resource-save-error" role="alert">{saveError}</p>}
 			{canManageContent && editMode && <div className="resource-save-actions"><button className="button button-primary" type="button" onClick={() => void save()} disabled={saveBusy}>{saveStage === "compressing" ? `Comprimiendo video: ${compressionProgress ?? 0}%` : saveBusy ? "Guardando..." : "Guardar"}</button><button className="button button-quiet" type="button" onClick={() => void cancelEditing()} disabled={saveBusy}>Cancelar cambios</button></div>}
