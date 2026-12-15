@@ -1088,8 +1088,8 @@ export function ResourcePage() {
 								<textarea name="message" placeholder="Mensaje" rows={2} defaultValue={popupBeingEdited?.message ?? ""} required />
 								<label className="popup-position-field">Posición en pantalla
 									<select name="position" defaultValue={popupBeingEdited ? popupPositionFromCoordinates(popupBeingEdited.x, popupBeingEdited.y) : "right"}>
-										<option value="right">Full derecha</option>
-										<option value="left">Full izquierda</option>
+										<option value="right">Derecha</option>
+										<option value="left">Izquierda</option>
 										<option value="top">Arriba</option>
 										<option value="bottom">Abajo</option>
 									</select>

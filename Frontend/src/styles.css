@@ -307,8 +307,9 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .video-popup { position: absolute; z-index: 5; width: min(300px, 72%); max-height: 75%; overflow: auto; padding: 14px; border: 1px solid rgba(255,255,255,.7); border-radius: 10px; background: rgba(255,255,255,.97); box-shadow: 0 8px 30px rgba(0,0,0,.28); transform: translate(-50%, -50%); }
 .video-popup.position-right { top: 50%; left: 100%; transform: translate(-100%, -50%); }
 .video-popup.position-left { top: 50%; left: 0; transform: translate(0, -50%); }
-.video-popup.position-top { top: 0; left: 50%; transform: translate(-50%, 0); }
-.video-popup.position-bottom { top: 100%; left: 50%; transform: translate(-50%, -100%); }
+.video-popup.position-right, .video-popup.position-left { max-height: 100%; }
+.video-popup.position-top { top: 0; left: 50%; width: 100%; transform: translate(-50%, 0); }
+.video-popup.position-bottom { top: 100%; left: 50%; width: 100%; transform: translate(-50%, -100%); }
 .video-popup.is-preview { border-color: #4fc47a; }
 .video-popup-preview-label { display: block; margin-bottom: 6px; color: #138a4d; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .video-popup p { margin: 7px 0; font-size: .9rem; }
@@ -331,7 +332,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .material-link > strong { display: flex; align-items: center; gap: 8px; }
 .material-document-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: var(--blue); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .material-link span { color: var(--muted); font-size: .86rem; }
-.popup-manager { max-width: 760px; margin: 30px 0; padding-top: 20px; border-top: 1px solid var(--line); }
+.popup-manager { margin: 30px 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .popup-manager h2 { font-size: 1.15rem; }
 .popup-list-jump { width: 100%; border: 0; background: transparent; cursor: pointer; font: inherit; text-align: left; }
 .embedded-video-timeline-markers { height: 24px; margin: -24px 0 24px; padding: 0 8px; }
