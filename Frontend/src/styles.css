@@ -333,9 +333,7 @@ h1, h2, h3 { font-family: "Gotham Pro", Manrope, "DM Sans", Arial, sans-serif; }
 .material-link span { color: var(--muted); font-size: .86rem; }
 .popup-manager { max-width: 760px; margin: 30px 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .popup-manager h2 { font-size: 1.15rem; }
-.popup-list-jump { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; gap: 12px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
-.popup-list-jump:hover { color: var(--blue); }
-.popup-list-jump small { color: var(--muted); white-space: nowrap; }
+.popup-list-jump { width: 100%; border: 0; background: transparent; cursor: pointer; font: inherit; text-align: left; }
 .embedded-video-timeline-markers { height: 24px; margin: -24px 0 24px; padding: 0 8px; }
 .popup-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .popup-form input, .popup-form textarea, .popup-form select { width: 100%; min-width: 0; min-height: 40px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 8px; background: white; color: var(--ink); }

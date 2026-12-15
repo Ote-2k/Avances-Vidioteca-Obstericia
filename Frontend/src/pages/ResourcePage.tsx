@@ -1173,8 +1173,8 @@ export function ResourcePage() {
 					<button className="button button-quiet" type="button" onClick={() => { setMaterialFormOpen(false); setMaterialSource("file"); setMaterialFileIsPdf(false); setMaterialUrlInput(""); }}>Cancelar</button>
 				</form>}
 			</section>}
-			{canManageContent && !editMode && !isDriveEmbed && resource.popups.length > 0 && <section className="popup-manager"><h2>Pop-ups temporizados</h2>{resource.popups.map((popup) => <article className="management-row" key={popup.id}>
-				<button className="popup-list-jump" type="button" onClick={() => seekToPopup(popup)}><span>{popup.timestamp}s · {popup.title}</span><small>Ir al pop-up</small></button>
+			{!editMode && !isDriveEmbed && resource.popups.length > 0 && <section className="popup-manager"><h2>Pop ups</h2>{resource.popups.map((popup) => <article className="material-row" key={popup.id}>
+				<button className="material-link popup-list-jump" type="button" onClick={() => seekToPopup(popup)}><strong>{popup.title}</strong><span>{popup.timestamp}s</span></button>
 			</article>)}</section>}
 			<dialog ref={popupImageDialogRef} className="popup-image-zoom-dialog" aria-label="Imagen ampliada del pop-up" onClose={() => setZoomedPopupImage(null)} onCancel={() => setZoomedPopupImage(null)} onClick={(event) => { if (event.target === event.currentTarget) setZoomedPopupImage(null); }}>
 				{zoomedPopupImage && <div className="popup-image-zoom-content">
